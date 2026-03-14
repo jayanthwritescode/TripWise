@@ -19,6 +19,29 @@ const getAiInstance = () => {
     return getAI(newApp, { backend: new GoogleAIBackend() });
   }
 };
+
+/**
+ * Robust JSON extractor to handle Markdown blocks and conversational filler
+ */
+const extractJson = (text: string): string => {
+  const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (match) return match[1].trim();
+  // Fallback: carefully search for the first [ or { and last ] or }
+  const firstBrace = text.indexOf('{');
+  const firstBracket = text.indexOf('[');
+  const startIdx = (firstBrace !== -1 && firstBracket !== -1) 
+    ? Math.min(firstBrace, firstBracket) 
+    : Math.max(firstBrace, firstBracket);
+  
+  const lastBrace = text.lastIndexOf('}');
+  const lastBracket = text.lastIndexOf(']');
+  const endIdx = Math.max(lastBrace, lastBracket);
+
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    return text.substring(startIdx, endIdx + 1);
+  }
+  return text.trim();
+};
 /**
  * Autocomplete: Uses gemini-flash-lite-latest for extremely fast location suggestions.
  */
@@ -44,11 +67,17 @@ export const getDestinationSuggestions = async (input: string): Promise<string[]
     const text = response.response.text()?.trim();
     if (!text) return [];
     
-    // Robust parsing: strip potential markdown code blocks and whitespace
-    const cleanJson = text.replace(/^```json\n?/, '').replace(/\n?```$/, '').trim();
-    return JSON.parse(cleanJson);
-  } catch (error) {
-    console.error("Failed to fetch suggestions:", error);
+    const cleanJson = extractJson(text);
+    const parsed = JSON.parse(cleanJson);
+    
+    // Attempt to handle if AI incorrectly nests or provides objects instead
+    if (Array.isArray(parsed)) {
+       return parsed.map(item => typeof item === 'string' ? item : (item.name || item.city || Object.values(item)[0] || ''));
+    }
+    return [];
+  } catch (error: any) {
+    // Suppress console error if user simply aborted/hit quota to prevent UI crashes
+    console.warn("Location autocomplete fallback:", error?.message || error);
     return [];
   }
 };
@@ -77,8 +106,8 @@ export const generateDestinationIllustration = async (destination: string, heroS
     }
     
     return undefined;
-  } catch (error) {
-    console.error("Failed to generate AI image:", error);
+  } catch (error: any) {
+    console.warn("Destination image generation fallback:", error?.message || error);
     return {
       url: "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80",
       photographerName: "Curated Collection",
@@ -150,18 +179,18 @@ export const generateItinerary = async (details: TripDetails): Promise<Itinerary
     
     if (!json) throw new Error("Our planners are temporarily unavailable. Please try again.");
     
-    const cleanJson = json.replace(/^```json\n?/, '').replace(/\n?```$/, '').trim();
-    return JSON.parse(cleanJson);
-  } catch (e) {
-    console.error("Failed to parse itinerary JSON:", e);
-    throw new Error("The itinerary was generated but is in an invalid format. Please try again.");
+    const cleanJson = extractJson(json);
+    return JSON.parse(cleanJson) as Itinerary;
+  } catch (e: any) {
+    console.error("Failed to parse itinerary JSON. Raw error:", e);
+    throw new Error(e.message || "The itinerary was generated but is in an invalid format. Please try again.");
   }
 };
 
 export const searchTravelData = async (query: string, isFlight: boolean = false): Promise<SearchResult> => {  
   const prompt = isFlight 
     ? `Find 3 flight options for: ${query}. 
-       Format exactly:
+       Be strict and format exactly like this for each option (do not write any introduction or conclusion):
        NAME: [Airline]
        DURATION: [h/m]
        STOPS: [Number]
@@ -169,17 +198,17 @@ export const searchTravelData = async (query: string, isFlight: boolean = false)
        LAYOVERS: [Cities/None]
        AMENITIES: [Features]
        PRICE: [Cost]
-       TAG: [Label]
-       REASONING: [Why]
+       TAG: [Label like 'Cheapest', 'Fastest']
+       REASONING: [Why you picked this]
        ---`
     : `Find 3 hotels for: ${query}.
-       Format:
+       Be strict and format exactly like this for each option (do not write any introduction or conclusion):
        NAME: [Name]
        RATING: [X/5]
-       PRICE: [Rate]
-       TAG: [Label]
-       REASONING: [Why]
-       CONTEXT: [Location]
+       PRICE: [Rate per night]
+       TAG: [Label like 'Most Popular', 'Best Value']
+       REASONING: [Why you picked this]
+       CONTEXT: [Location details]
        ---`;
 
   try {
