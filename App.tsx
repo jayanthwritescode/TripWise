@@ -7,8 +7,8 @@ import TripForm from './components/TripForm';
 import ItineraryDisplay from './components/ItineraryDisplay';
 import SearchWidget from './components/SearchWidget';
 import LandingPage from './components/LandingPage';
-import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, Check, Loader2, LogIn, LogOut, User as UserIcon } from 'lucide-react';
-import { auth, loginWithGoogle, logout, db, onAuthStateChanged, collection, query, onSnapshot, doc, setDoc, deleteDoc, Timestamp, User, handleFirestoreError, OperationType } from './firebase';
+import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, Check, Loader2 } from 'lucide-react';
+import { db, collection, query, onSnapshot, doc, setDoc, deleteDoc, Timestamp, handleFirestoreError, OperationType } from './firebase';
 
 const STORAGE_KEY = 'tripwise_saved_trips';
 
@@ -84,70 +84,22 @@ const App: React.FC = () => {
   const [isSaved, setIsSaved] = useState(false);
   const [activeTripId, setActiveTripId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [isAuthReady, setIsAuthReady] = useState(false);
   
   const plannerRef = useRef<HTMLDivElement>(null);
 
-  // Auth Listener
+  // LocalStorage Saved Trips Listener
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setIsAuthReady(true);
-      
-      // Sync user profile to Firestore
-      if (currentUser) {
-        const userRef = doc(db, 'users', currentUser.uid);
-        setDoc(userRef, {
-          uid: currentUser.uid,
-          email: currentUser.email,
-          displayName: currentUser.displayName,
-          photoURL: currentUser.photoURL,
-          createdAt: Timestamp.now()
-        }, { merge: true }).catch(err => handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid}`));
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      try {
+        setSavedTrips(JSON.parse(stored));
+      } catch (e) {
+        console.error("Failed to parse saved trips", e);
       }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Firestore Saved Trips Listener
-  useEffect(() => {
-    if (!user) {
-      // Fallback to localStorage if not logged in
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        try {
-          setSavedTrips(JSON.parse(stored));
-        } catch (e) {
-          console.error("Failed to parse saved trips", e);
-        }
-      } else {
-        setSavedTrips([]);
-      }
-      return;
+    } else {
+      setSavedTrips([]);
     }
-
-    const tripsRef = collection(db, 'users', user.uid, 'savedTrips');
-    const q = query(tripsRef);
-    
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const trips: SavedTrip[] = [];
-      snapshot.forEach((doc) => {
-        const data = doc.data();
-        trips.push({
-          ...data,
-          id: doc.id,
-          savedAt: data.savedAt?.toDate?.()?.toISOString() || data.savedAt
-        } as SavedTrip);
-      });
-      // Sort by savedAt desc
-      setSavedTrips(trips.sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime()));
-    }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/savedTrips`);
-    });
-
-    return () => unsubscribe();
-  }, [user]);
+  }, []);
 
   const startNewPlanner = () => {
     setAppState('planner');
@@ -262,44 +214,34 @@ const App: React.FC = () => {
       const tripId = activeTripId || crypto.randomUUID();
       const tripData = {
         id: tripId,
-        userId: user?.uid || 'anonymous',
+        userId: 'anonymous',
         details: tripDetails,
         itinerary: itinerary,
-        savedAt: user ? Timestamp.now() : new Date().toISOString()
+        savedAt: new Date().toISOString()
       };
 
-      if (user) {
-        // Save to Firestore
-        const tripRef = doc(db, 'users', user.uid, 'savedTrips', tripId);
-        await setDoc(tripRef, tripData);
+      // Save to localStorage
+      let updatedTrips: SavedTrip[];
+      if (activeTripId) {
+        updatedTrips = savedTrips.map(t => 
+          t.id === activeTripId 
+            ? { ...t, itinerary, details: tripDetails, savedAt: new Date().toISOString() } 
+            : t
+        );
       } else {
-        // Save to localStorage
-        let updatedTrips: SavedTrip[];
-        if (activeTripId) {
-          updatedTrips = savedTrips.map(t => 
-            t.id === activeTripId 
-              ? { ...t, itinerary, details: tripDetails, savedAt: new Date().toISOString() } 
-              : t
-          );
-        } else {
-          const newSavedTrip: SavedTrip = {
-            ...tripData,
-            savedAt: new Date().toISOString()
-          } as SavedTrip;
-          updatedTrips = [newSavedTrip, ...savedTrips];
-        }
-        setSavedTrips(updatedTrips);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedTrips));
+        const newSavedTrip: SavedTrip = {
+          ...tripData,
+          savedAt: new Date().toISOString()
+        } as SavedTrip;
+        updatedTrips = [newSavedTrip, ...savedTrips];
       }
+      setSavedTrips(updatedTrips);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedTrips));
 
       setActiveTripId(tripId);
       setIsSaved(true);
     } catch (error) {
-      if (user) {
-        handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/savedTrips/${activeTripId || 'new'}`);
-      } else {
-        console.error("Failed to save trip locally", error);
-      }
+      console.error("Failed to save trip locally", error);
     } finally {
       setIsSaving(false);
     }
@@ -307,25 +249,16 @@ const App: React.FC = () => {
 
   const handleDeleteSavedTrip = async (id: string) => {
     try {
-      if (user) {
-        const tripRef = doc(db, 'users', user.uid, 'savedTrips', id);
-        await deleteDoc(tripRef);
-      } else {
-        const updated = savedTrips.filter(t => t.id !== id);
-        setSavedTrips(updated);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      }
+      const updated = savedTrips.filter(t => t.id !== id);
+      setSavedTrips(updated);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
 
       if (activeTripId === id) {
         setActiveTripId(null);
         setIsSaved(false);
       }
     } catch (error) {
-      if (user) {
-        handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/savedTrips/${id}`);
-      } else {
-        console.error("Failed to delete trip locally", error);
-      }
+      console.error("Failed to delete trip locally", error);
     }
   };
 
@@ -357,9 +290,6 @@ const App: React.FC = () => {
           savedTrips={savedTrips} 
           onLoadTrip={handleLoadSavedTrip} 
           onDeleteTrip={handleDeleteSavedTrip}
-          user={user}
-          onLogin={loginWithGoogle}
-          onLogout={logout}
         />
       ) : (
         <div ref={plannerRef} className="flex-1 flex flex-col animate-in fade-in duration-700">
@@ -397,29 +327,6 @@ const App: React.FC = () => {
                 )}
                 
                 <div className="h-8 w-[1px] bg-gray-100 mx-2 hidden md:block"></div>
-
-                {user ? (
-                  <div className="flex items-center gap-3">
-                    <div className="hidden md:flex flex-col items-end">
-                      <span className="text-xs font-bold text-[#1E1B4B]">{user.displayName}</span>
-                      <button onClick={logout} className="text-[10px] font-black text-gray-400 hover:text-red-500 uppercase tracking-widest">Sign Out</button>
-                    </div>
-                    {user.photoURL ? (
-                      <img src={user.photoURL} alt={user.displayName || ''} className="w-10 h-10 rounded-xl border border-gray-100 shadow-sm" referrerPolicy="no-referrer" />
-                    ) : (
-                      <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
-                        <UserIcon className="w-5 h-5" />
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <button 
-                    onClick={loginWithGoogle}
-                    className="px-4 py-2 text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all flex items-center gap-2 font-bold text-sm"
-                  >
-                    <LogIn className="w-4 h-4" /> <span className="hidden md:inline">Sign In</span>
-                  </button>
-                )}
 
                 <button 
                   onClick={handleReset}

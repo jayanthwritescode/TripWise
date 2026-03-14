@@ -9,9 +9,6 @@ interface LandingPageProps {
   savedTrips: SavedTrip[];
   onLoadTrip: (trip: SavedTrip) => void;
   onDeleteTrip: (id: string) => void;
-  user: User | null;
-  onLogin: () => void;
-  onLogout: () => void;
 }
 
 const formatDate = (dateStr: string) => {
@@ -19,7 +16,7 @@ const formatDate = (dateStr: string) => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
 };
 
-const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTrip, onDeleteTrip, user, onLogin, onLogout }) => {
+const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTrip, onDeleteTrip }) => {
   return (
     <div className="relative min-h-screen bg-[#FBFCFE] flex flex-col items-center overflow-x-hidden">
       {/* Globe Visualization Background */}
@@ -39,28 +36,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTr
         </div>
 
         <div className="flex items-center gap-4">
-          {user ? (
-            <div className="flex items-center gap-3 bg-white/50 p-1.5 pr-4 rounded-2xl border border-white/30 shadow-sm">
-              {user.photoURL ? (
-                <img src={user.photoURL} alt={user.displayName || ''} className="w-8 h-8 rounded-xl border border-gray-100" referrerPolicy="no-referrer" />
-              ) : (
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
-                  <UserIcon className="w-4 h-4" />
-                </div>
-              )}
-              <div className="hidden sm:flex flex-col">
-                <span className="text-[10px] font-black text-[#1E1B4B] truncate max-w-[100px]">{user.displayName}</span>
-                <button onClick={onLogout} className="text-[9px] font-bold text-gray-400 hover:text-red-500 uppercase tracking-widest text-left">Sign Out</button>
-              </div>
-            </div>
-          ) : (
-            <button 
-              onClick={onLogin}
-              className="px-6 py-2.5 bg-white text-[#1E1B4B] rounded-xl border border-gray-100 font-bold text-sm shadow-sm hover:shadow-md transition-all flex items-center gap-2"
-            >
-              <LogIn className="w-4 h-4" /> Sign In
-            </button>
-          )}
         </div>
       </nav>
 
@@ -99,11 +74,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTr
                 <h2 className="text-xs font-black uppercase tracking-[0.3em] text-indigo-400">Personal Archive</h2>
               </div>
               <h3 className="text-5xl font-editorial italic text-[#1E1B4B]">Recent Journeys</h3>
-              {user && (
-                <div className="flex items-center gap-2 text-xs font-bold text-green-600 bg-green-50 px-3 py-1.5 rounded-full w-fit">
-                  <Cloud className="w-3.5 h-3.5" /> Cloud Synced
-                </div>
-              )}
             </div>
           </div>
 
