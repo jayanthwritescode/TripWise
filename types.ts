@@ -78,6 +78,7 @@ export interface SearchResult {
 
 export interface SavedTrip {
   id: string;
+  userId?: string;
   details: TripDetails;
   itinerary: Itinerary;
   savedAt: string;

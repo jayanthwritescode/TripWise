@@ -6,7 +6,8 @@ import TripForm from './components/TripForm';
 import ItineraryDisplay from './components/ItineraryDisplay';
 import SearchWidget from './components/SearchWidget';
 import LandingPage from './components/LandingPage';
-import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, AlertTriangle, RefreshCw, X } from 'lucide-react';
+import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, Check, Loader2, LogIn, LogOut, User as UserIcon } from 'lucide-react';
+import { auth, loginWithGoogle, logout, db, onAuthStateChanged, collection, query, onSnapshot, doc, setDoc, deleteDoc, Timestamp, User, handleFirestoreError, OperationType } from './firebase';
 
 const STORAGE_KEY = 'tripwise_saved_trips';
 
@@ -30,6 +31,7 @@ const preloadImage = (url: string, timeoutMs: number = 8000): Promise<void> => {
   });
 };
 
+// Time Utility Functions
 const parseTime = (timeStr: string): number => {
   const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM|am|pm)?/);
   if (!match) return 540; 
@@ -65,7 +67,7 @@ const recalculateDayTimings = (activities: Activity[]): Activity[] => {
   for (let i = 1; i < updated.length; i++) {
     const prevActivity = updated[i-1];
     const duration = parseDuration(prevActivity.duration);
-    currentTime += duration + 15;
+    currentTime += duration + 15; // 15 min buffer
     updated[i].time = formatTime(currentTime);
   }
   return updated;
@@ -79,27 +81,79 @@ const App: React.FC = () => {
   const [appState, setAppState] = useState<'landing' | 'planner'>('landing');
   const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([]);
   const [isSaved, setIsSaved] = useState(false);
-  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [activeTripId, setActiveTripId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [isAuthReady, setIsAuthReady] = useState(false);
   
   const plannerRef = useRef<HTMLDivElement>(null);
 
+  // Auth Listener
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      try {
-        setSavedTrips(JSON.parse(stored));
-      } catch (e) {
-        console.error("Failed to parse saved trips", e);
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setIsAuthReady(true);
+      
+      // Sync user profile to Firestore
+      if (currentUser) {
+        const userRef = doc(db, 'users', currentUser.uid);
+        setDoc(userRef, {
+          uid: currentUser.uid,
+          email: currentUser.email,
+          displayName: currentUser.displayName,
+          photoURL: currentUser.photoURL,
+          createdAt: Timestamp.now()
+        }, { merge: true }).catch(err => handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid}`));
       }
-    }
+    });
+    return () => unsubscribe();
   }, []);
+
+  // Firestore Saved Trips Listener
+  useEffect(() => {
+    if (!user) {
+      // Fallback to localStorage if not logged in
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        try {
+          setSavedTrips(JSON.parse(stored));
+        } catch (e) {
+          console.error("Failed to parse saved trips", e);
+        }
+      } else {
+        setSavedTrips([]);
+      }
+      return;
+    }
+
+    const tripsRef = collection(db, 'users', user.uid, 'savedTrips');
+    const q = query(tripsRef);
+    
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const trips: SavedTrip[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        trips.push({
+          ...data,
+          id: doc.id,
+          savedAt: data.savedAt?.toDate?.()?.toISOString() || data.savedAt
+        } as SavedTrip);
+      });
+      // Sort by savedAt desc
+      setSavedTrips(trips.sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime()));
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/savedTrips`);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
 
   const startNewPlanner = () => {
     setAppState('planner');
     setItinerary(null);
     setTripDetails(null);
     setIsSaved(false);
-    setGlobalError(null);
+    setActiveTripId(null);
     setTimeout(() => {
       plannerRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, 100);
@@ -107,30 +161,31 @@ const App: React.FC = () => {
 
   const handleTripSubmit = async (details: TripDetails) => {
     setLoading(true);
-    setGlobalError(null);
     setItinerary(null);
     setTripDetails(details);
     setIsSaved(false);
+    setActiveTripId(null);
     setView('itinerary');
     
     try {
-      const itineraryResult = await generateItinerary(details);
-      const heroImage = await generateDestinationIllustration(
-        details.destination, 
-        itineraryResult.heroSearchTerm
-      );
-      if (heroImage) {
-        await preloadImage(heroImage.url);
+      const itineraryPromise = generateItinerary(details);
+      const illustrationPromise = generateDestinationIllustration(details.destination);
+      
+      const [itineraryResult, initialHeroImage] = await Promise.all([
+        itineraryPromise,
+        illustrationPromise
+      ]);
+
+      let finalHeroImage = initialHeroImage;
+      if (finalHeroImage) {
+        await preloadImage(finalHeroImage.url);
       }
-      itineraryResult.heroImage = heroImage;
+
+      itineraryResult.heroImage = finalHeroImage;
       setItinerary(itineraryResult);
     } catch (error: any) {
       console.error("Failed to generate itinerary:", error);
-      if (error.message === 'API_RATE_LIMIT') {
-        setGlobalError("Our AI engine is currently at capacity due to high demand. Please wait a moment and try again.");
-      } else {
-        setGlobalError("We encountered an issue while crafting your journey. Please check your connection and try again.");
-      }
+      alert(error.message || "An unexpected error occurred. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -141,6 +196,7 @@ const App: React.FC = () => {
     const newItinerary = { ...itinerary };
     const day = { ...newItinerary.days[dayIndex] };
     let activities = [...day.activities];
+
     if (action === 'delete') {
       activities.splice(activityIndex, 1);
     } else if (action === 'up' && activityIndex > 0) {
@@ -148,21 +204,37 @@ const App: React.FC = () => {
     } else if (action === 'down' && activityIndex < activities.length - 1) {
       [activities[activityIndex + 1], activities[activityIndex]] = [activities[activityIndex], activities[activityIndex + 1]];
     }
+
     day.activities = recalculateDayTimings(activities);
     newItinerary.days[dayIndex] = day;
     setItinerary(newItinerary);
     setIsSaved(false);
   };
 
-  const handleReorderActivity = (dayIndex: number, fromIndex: number, toIndex: number) => {
+  const handleReorderActivity = (fromDayIdx: number, fromActIdx: number, toDayIdx: number, toActIdx: number) => {
     if (!itinerary) return;
     const newItinerary = { ...itinerary };
-    const day = { ...newItinerary.days[dayIndex] };
-    let activities = [...day.activities];
-    const [movedItem] = activities.splice(fromIndex, 1);
-    activities.splice(toIndex, 0, movedItem);
-    day.activities = recalculateDayTimings(activities);
-    newItinerary.days[dayIndex] = day;
+    
+    // Clone days
+    const fromDay = { ...newItinerary.days[fromDayIdx] };
+    const toDay = fromDayIdx === toDayIdx ? fromDay : { ...newItinerary.days[toDayIdx] };
+    
+    // Remove from source
+    const [movedActivity] = fromDay.activities.splice(fromActIdx, 1);
+    
+    // Add to destination
+    toDay.activities.splice(toActIdx, 0, movedActivity);
+    
+    // Recalculate source day
+    fromDay.activities = recalculateDayTimings(fromDay.activities);
+    newItinerary.days[fromDayIdx] = fromDay;
+    
+    // Recalculate target day if different
+    if (fromDayIdx !== toDayIdx) {
+      toDay.activities = recalculateDayTimings(toDay.activities);
+      newItinerary.days[toDayIdx] = toDay;
+    }
+    
     setItinerary(newItinerary);
     setIsSaved(false);
   };
@@ -181,29 +253,85 @@ const App: React.FC = () => {
     setTimeout(() => setView('itinerary'), 400);
   };
 
-  const handleSaveTrip = () => {
+  const handleSaveTrip = async () => {
     if (!itinerary || !tripDetails) return;
-    const newSavedTrip: SavedTrip = {
-      id: crypto.randomUUID(),
-      details: tripDetails,
-      itinerary: itinerary,
-      savedAt: new Date().toISOString()
-    };
-    const updated = [newSavedTrip, ...savedTrips];
-    setSavedTrips(updated);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    setIsSaved(true);
+    setIsSaving(true);
+    
+    try {
+      const tripId = activeTripId || crypto.randomUUID();
+      const tripData = {
+        id: tripId,
+        userId: user?.uid || 'anonymous',
+        details: tripDetails,
+        itinerary: itinerary,
+        savedAt: user ? Timestamp.now() : new Date().toISOString()
+      };
+
+      if (user) {
+        // Save to Firestore
+        const tripRef = doc(db, 'users', user.uid, 'savedTrips', tripId);
+        await setDoc(tripRef, tripData);
+      } else {
+        // Save to localStorage
+        let updatedTrips: SavedTrip[];
+        if (activeTripId) {
+          updatedTrips = savedTrips.map(t => 
+            t.id === activeTripId 
+              ? { ...t, itinerary, details: tripDetails, savedAt: new Date().toISOString() } 
+              : t
+          );
+        } else {
+          const newSavedTrip: SavedTrip = {
+            ...tripData,
+            savedAt: new Date().toISOString()
+          } as SavedTrip;
+          updatedTrips = [newSavedTrip, ...savedTrips];
+        }
+        setSavedTrips(updatedTrips);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedTrips));
+      }
+
+      setActiveTripId(tripId);
+      setIsSaved(true);
+    } catch (error) {
+      if (user) {
+        handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/savedTrips/${activeTripId || 'new'}`);
+      } else {
+        console.error("Failed to save trip locally", error);
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDeleteSavedTrip = (id: string) => {
-    const updated = savedTrips.filter(t => t.id !== id);
-    setSavedTrips(updated);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  const handleDeleteSavedTrip = async (id: string) => {
+    try {
+      if (user) {
+        const tripRef = doc(db, 'users', user.uid, 'savedTrips', id);
+        await deleteDoc(tripRef);
+      } else {
+        const updated = savedTrips.filter(t => t.id !== id);
+        setSavedTrips(updated);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      }
+
+      if (activeTripId === id) {
+        setActiveTripId(null);
+        setIsSaved(false);
+      }
+    } catch (error) {
+      if (user) {
+        handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/savedTrips/${id}`);
+      } else {
+        console.error("Failed to delete trip locally", error);
+      }
+    }
   };
 
   const handleLoadSavedTrip = (trip: SavedTrip) => {
     setTripDetails(trip.details);
     setItinerary(trip.itinerary);
+    setActiveTripId(trip.id);
     setIsSaved(true);
     setView('itinerary');
     setAppState('planner');
@@ -213,9 +341,9 @@ const App: React.FC = () => {
   const handleReset = () => {
     setItinerary(null);
     setTripDetails(null);
+    setActiveTripId(null);
     setView('itinerary');
     setIsSaved(false);
-    setGlobalError(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setTimeout(() => setAppState('landing'), 300);
   };
@@ -228,6 +356,9 @@ const App: React.FC = () => {
           savedTrips={savedTrips} 
           onLoadTrip={handleLoadSavedTrip} 
           onDeleteTrip={handleDeleteSavedTrip}
+          user={user}
+          onLogin={loginWithGoogle}
+          onLogout={logout}
         />
       ) : (
         <div ref={plannerRef} className="flex-1 flex flex-col animate-in fade-in duration-700">
@@ -240,18 +371,59 @@ const App: React.FC = () => {
                 <span className="text-xl font-bold text-[#1E1B4B] tracking-tight">TripWise</span>
               </div>
               
-              <div className="flex gap-4">
-                {itinerary && !isSaved && (
-                  <button onClick={handleSaveTrip} className="px-5 py-2.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 transition-all flex items-center gap-2 font-bold text-sm shadow-sm">
-                    <Save className="w-4 h-4" /> <span className="hidden md:inline">Store Journey</span>
+              <div className="flex items-center gap-4">
+                {itinerary && (
+                  <>
+                    {!isSaved ? (
+                      <button 
+                        onClick={handleSaveTrip}
+                        disabled={isSaving}
+                        className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-[#1E1B4B] transition-all flex items-center gap-2 font-bold text-sm shadow-lg shadow-indigo-200 disabled:opacity-50"
+                      >
+                        {isSaving ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Save className="w-4 h-4" />
+                        )}
+                        <span className="hidden md:inline">{activeTripId ? 'Update Archive' : 'Store Journey'}</span>
+                      </button>
+                    ) : (
+                      <div className="px-5 py-2.5 text-green-600 flex items-center gap-2 font-bold text-sm bg-green-50 rounded-xl border border-green-100 animate-in zoom-in-95 duration-300">
+                        <Check className="w-4 h-4" /> <span>Archived</span>
+                      </div>
+                    )}
+                  </>
+                )}
+                
+                <div className="h-8 w-[1px] bg-gray-100 mx-2 hidden md:block"></div>
+
+                {user ? (
+                  <div className="flex items-center gap-3">
+                    <div className="hidden md:flex flex-col items-end">
+                      <span className="text-xs font-bold text-[#1E1B4B]">{user.displayName}</span>
+                      <button onClick={logout} className="text-[10px] font-black text-gray-400 hover:text-red-500 uppercase tracking-widest">Sign Out</button>
+                    </div>
+                    {user.photoURL ? (
+                      <img src={user.photoURL} alt={user.displayName || ''} className="w-10 h-10 rounded-xl border border-gray-100 shadow-sm" referrerPolicy="no-referrer" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+                        <UserIcon className="w-5 h-5" />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button 
+                    onClick={loginWithGoogle}
+                    className="px-4 py-2 text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all flex items-center gap-2 font-bold text-sm"
+                  >
+                    <LogIn className="w-4 h-4" /> <span className="hidden md:inline">Sign In</span>
                   </button>
                 )}
-                {itinerary && isSaved && (
-                  <div className="px-5 py-2.5 text-green-600 flex items-center gap-2 font-bold text-sm bg-green-50 rounded-xl border border-green-100">
-                    <Sparkles className="w-3 h-3" /> Archived
-                  </div>
-                )}
-                <button onClick={handleReset} className="p-2.5 text-gray-400 hover:text-indigo-600 hover:bg-gray-100 rounded-xl transition-all flex items-center gap-2 font-medium text-sm">
+
+                <button 
+                  onClick={handleReset}
+                  className="p-2.5 text-gray-400 hover:text-indigo-600 hover:bg-gray-100 rounded-xl transition-all flex items-center gap-2 font-medium text-sm"
+                >
                   <MoveLeft className="w-4 h-4" /> <span className="hidden md:inline">Return</span>
                 </button>
               </div>
@@ -259,34 +431,6 @@ const App: React.FC = () => {
           </header>
 
           <main className="flex-1 max-w-7xl mx-auto w-full px-6 py-10">
-            {globalError && (
-              <div className="mb-12 animate-in fade-in slide-in-from-top-4 duration-500">
-                <div className="bg-amber-50 border border-amber-100 rounded-[2rem] p-8 md:p-10 flex flex-col md:flex-row items-center gap-8 shadow-xl shadow-amber-900/5">
-                  <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center shrink-0 shadow-sm">
-                    <AlertTriangle className="w-8 h-8 text-amber-500" />
-                  </div>
-                  <div className="flex-1 space-y-2 text-center md:text-left">
-                    <h4 className="text-2xl font-editorial italic text-[#1E1B4B]">Bespoke engine at capacity</h4>
-                    <p className="text-slate-600 font-medium">{globalError}</p>
-                  </div>
-                  <div className="flex gap-3">
-                    <button 
-                      onClick={() => tripDetails && handleTripSubmit(tripDetails)}
-                      className="px-8 py-4 bg-[#1E1B4B] text-white rounded-2xl font-bold hover:bg-black transition-all flex items-center gap-2 shadow-lg"
-                    >
-                      <RefreshCw className="w-4 h-4" /> Retry
-                    </button>
-                    <button 
-                      onClick={() => setGlobalError(null)}
-                      className="p-4 bg-white border border-amber-100 text-amber-500 rounded-2xl hover:bg-amber-100 transition-all"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {!itinerary ? (
               <div className="py-12 animate-in fade-in slide-in-from-bottom-8 duration-1000">
                 <TripForm onSubmit={handleTripSubmit} loading={loading} />

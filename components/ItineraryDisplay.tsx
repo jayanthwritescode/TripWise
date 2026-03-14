@@ -6,7 +6,7 @@ import { Itinerary, DayPlan, Activity, FlightInfo, HotelInfo, HeroImage } from '
 interface ItineraryDisplayProps {
   itinerary: Itinerary;
   onUpdateActivity?: (dayIndex: number, activityIndex: number, action: 'up' | 'down' | 'delete') => void;
-  onReorderActivity?: (dayIndex: number, fromIndex: number, toIndex: number) => void;
+  onReorderActivity?: (fromDayIdx: number, fromActIdx: number, toDayIdx: number, toActIdx: number) => void;
 }
 
 const WeatherIcon: React.FC<{ condition: string }> = ({ condition }) => {
@@ -118,7 +118,6 @@ const HotelSummary: React.FC<{ hotel: HotelInfo }> = ({ hotel }) => {
           </div>
         </div>
 
-        {/* Provider Context Section */}
         <div className="mt-4 relative z-20">
           <button 
             onClick={() => setShowContext(!showContext)}
@@ -162,25 +161,19 @@ const HotelSummary: React.FC<{ hotel: HotelInfo }> = ({ hotel }) => {
 
 const HeroSection: React.FC<{ hero?: HeroImage, title: string }> = ({ hero, title }) => {
   const [error, setError] = useState(false);
-
-  // Fallback high-quality editorial image if generation fails completely
   const fallbackUrl = "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80";
-
   if (!hero) return null;
 
   return (
     <div className="w-full max-w-5xl px-6 mb-16 animate-in fade-in slide-in-from-bottom-10 duration-1000">
-      <div className="relative rounded-[3.5rem] overflow-hidden shadow-2xl shadow-indigo-900/10 border border-white aspect-video md:aspect-video group bg-slate-50">
+      <div className="relative rounded-[3.5rem] overflow-hidden shadow-2xl shadow-indigo-900/10 border border-white aspect-video group bg-slate-50">
         <img 
-          key={hero.url} 
           src={error ? fallbackUrl : hero.url} 
           alt={title} 
           onError={() => setError(true)}
           className="w-full h-full object-cover transition-all duration-[2s] ease-out group-hover:scale-105 opacity-100 scale-100"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none"></div>
-        
-        {/* Attribution - Bottom Right */}
         <div className="absolute bottom-6 right-8 z-20">
           <div className="flex items-center gap-2 px-4 py-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white/70 group/credit">
             <Camera className="w-3.5 h-3.5 group-hover/credit:scale-110 transition-transform" />
@@ -197,15 +190,15 @@ const DayCard: React.FC<{
   dayPlan: DayPlan;
   dayIdx: number;
   draggedItem: { dayIdx: number; actIdx: number } | null;
-  dragOverIndex: number | null;
+  dragOverItem: { dayIdx: number; actIdx: number | null } | null;
   recentlyMoved: { dayIdx: number; actIdx: number } | null;
   onDragStart: (e: React.DragEvent, dayIdx: number, actIdx: number) => void;
-  onDragOver: (e: React.DragEvent, actIdx: number) => void;
+  onDragOver: (e: React.DragEvent, dayIdx: number, actIdx: number | null) => void;
   onDrop: (e: React.DragEvent, dayIdx: number, targetIdx: number) => void;
   onDragEnd: (e: React.DragEvent) => void;
   onDragLeave: () => void;
   onUpdateActivity?: (dayIndex: number, activityIndex: number, action: 'up' | 'down' | 'delete') => void;
-}> = ({ dayPlan, dayIdx, draggedItem, dragOverIndex, recentlyMoved, onDragStart, onDragOver, onDrop, onDragEnd, onDragLeave, onUpdateActivity }) => {
+}> = ({ dayPlan, dayIdx, draggedItem, dragOverItem, recentlyMoved, onDragStart, onDragOver, onDrop, onDragEnd, onDragLeave, onUpdateActivity }) => {
   const [isExpanded, setIsExpanded] = useState(true);
 
   return (
@@ -243,17 +236,17 @@ const DayCard: React.FC<{
 
       <div className={`transition-all duration-500 ease-in-out ${isExpanded ? 'max-h-[5000px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}>
         <div className="px-8 pb-12 md:px-12">
-          <div className="relative border-l-2 border-slate-50 ml-4 space-y-4 pl-12">
+          <div className="relative border-l-2 border-slate-50 ml-4 space-y-4 pl-12 pb-8">
             {dayPlan.activities.map((activity, actIdx) => {
               const isDragging = draggedItem?.dayIdx === dayIdx && draggedItem?.actIdx === actIdx;
               const isRecentlyMoved = recentlyMoved?.dayIdx === dayIdx && recentlyMoved?.actIdx === actIdx;
-              const isDragTarget = dragOverIndex === actIdx && draggedItem?.dayIdx === dayIdx && !isDragging;
+              const isDragTarget = dragOverItem?.dayIdx === dayIdx && dragOverItem?.actIdx === actIdx && !isDragging;
 
               return (
                 <div 
                   key={`${dayIdx}-${actIdx}`}
                   className="relative group/item"
-                  onDragOver={(e) => onDragOver(e, actIdx)}
+                  onDragOver={(e) => onDragOver(e, dayIdx, actIdx)}
                   onDrop={(e) => onDrop(e, dayIdx, actIdx)}
                   onDragLeave={onDragLeave}
                 >
@@ -266,7 +259,7 @@ const DayCard: React.FC<{
                     className={`relative p-6 -ml-6 rounded-3xl transition-all duration-500 cursor-grab active:cursor-grabbing border-2 border-transparent ${
                       isDragging ? 'opacity-10 scale-95 grayscale' : 'hover:bg-slate-50'
                     } ${
-                      isRecentlyMoved ? 'ring-4 ring-indigo-500/10 bg-indigo-50/50 border-indigo-200' : ''
+                      isRecentlyMoved ? 'ring-4 ring-indigo-500/10 bg-indigo-50/50 border-indigo-200 shadow-sm' : ''
                     }`}
                   >
                     <div className="absolute -left-[54px] top-10 w-3 h-3 rounded-full bg-slate-200 ring-4 ring-white z-20 transition-all group-hover/item:bg-indigo-600 group-hover/item:ring-indigo-50"></div>
@@ -319,6 +312,21 @@ const DayCard: React.FC<{
                 </div>
               );
             })}
+            
+            {/* Target zone for dropping at the end of the day */}
+            <div 
+              onDragOver={(e) => onDragOver(e, dayIdx, null)} 
+              onDrop={(e) => onDrop(e, dayIdx, dayPlan.activities.length)}
+              className={`h-16 -ml-6 border-2 border-dashed rounded-3xl transition-all duration-300 flex items-center justify-center ${
+                dragOverItem?.dayIdx === dayIdx && dragOverItem?.actIdx === null
+                  ? 'bg-indigo-50 border-indigo-400 opacity-100'
+                  : 'border-transparent opacity-0 pointer-events-auto'
+              }`}
+            >
+              <div className="flex items-center gap-2 text-indigo-600 font-bold text-sm">
+                <Sparkles className="w-4 h-4" /> Drop to end of day
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -328,7 +336,7 @@ const DayCard: React.FC<{
 
 const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({ itinerary, onUpdateActivity, onReorderActivity }) => {
   const [draggedItem, setDraggedItem] = useState<{ dayIdx: number; actIdx: number } | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [dragOverItem, setDragOverItem] = useState<{ dayIdx: number; actIdx: number | null } | null>(null);
   const [recentlyMoved, setRecentlyMoved] = useState<{ dayIdx: number; actIdx: number } | null>(null);
 
   useEffect(() => {
@@ -346,17 +354,23 @@ const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({ itinerary, onUpdate
     e.dataTransfer.setDragImage(dragImg, 0, 0);
   };
 
-  const handleDragOver = (e: React.DragEvent, actIdx: number) => {
+  const handleDragOver = (e: React.DragEvent, dayIdx: number, actIdx: number | null) => {
     e.preventDefault();
-    setDragOverIndex(actIdx);
+    setDragOverItem({ dayIdx, actIdx });
   };
 
   const handleDrop = (e: React.DragEvent, dayIdx: number, targetIdx: number) => {
     e.preventDefault();
-    if (draggedItem && draggedItem.dayIdx === dayIdx && onReorderActivity) {
-      if (draggedItem.actIdx !== targetIdx) {
-        onReorderActivity(dayIdx, draggedItem.actIdx, targetIdx);
-        setRecentlyMoved({ dayIdx, actIdx: targetIdx });
+    if (draggedItem && onReorderActivity) {
+      // Check if item actually moved position
+      if (draggedItem.dayIdx !== dayIdx || draggedItem.actIdx !== targetIdx) {
+        onReorderActivity(draggedItem.dayIdx, draggedItem.actIdx, dayIdx, targetIdx);
+        // Correct the index highlighting if moving within same day after the source
+        let highlightIdx = targetIdx;
+        if (draggedItem.dayIdx === dayIdx && draggedItem.actIdx < targetIdx) {
+          highlightIdx = targetIdx - 1;
+        }
+        setRecentlyMoved({ dayIdx, actIdx: highlightIdx });
       }
     }
     resetDragState();
@@ -364,15 +378,13 @@ const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({ itinerary, onUpdate
 
   const resetDragState = () => {
     setDraggedItem(null);
-    setDragOverIndex(null);
+    setDragOverItem(null);
   };
 
   return (
     <div className="space-y-12 max-w-5xl mx-auto">
       <div className="flex flex-col items-center pt-10">
-        
         <HeroSection hero={itinerary.heroImage} title={itinerary.title} />
-
         <div className="text-center space-y-8 px-6">
           <div className="inline-flex items-center gap-3 px-5 py-2.5 bg-indigo-50/50 text-indigo-700 rounded-full text-[11px] font-extrabold uppercase tracking-[0.3em] border border-indigo-100/50">
             <Sparkles className="w-3.5 h-3.5" /> Curated Journal
@@ -417,13 +429,13 @@ const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({ itinerary, onUpdate
             dayPlan={dayPlan}
             dayIdx={dayIdx}
             draggedItem={draggedItem}
-            dragOverIndex={dragOverIndex}
+            dragOverItem={dragOverItem}
             recentlyMoved={recentlyMoved}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
             onDrop={handleDrop}
             onDragEnd={resetDragState}
-            onDragLeave={() => setDragOverIndex(null)}
+            onDragLeave={() => setDragOverItem(null)}
             onUpdateActivity={onUpdateActivity}
           />
         ))}

@@ -2,37 +2,16 @@
 import { GoogleGenAI, Type, GenerateContentResponse } from "@google/genai";
 import { TripDetails, Itinerary, SearchResult, FlightInfo, HeroImage } from "../types";
 
-const getAi = () => {
-  const apiKey = (import.meta as any).env?.VITE_API_KEY || process.env.API_KEY;
-  if (!apiKey) {
-    console.error("TripWise: API Key is missing. Check your .env file.");
-  }
-  return new GoogleGenAI({ apiKey: apiKey || "" });
-};
+const getAi = () => new GoogleGenAI({ apiKey: process.env.API_KEY });
 
 /**
- * Helper to handle and format API errors
- */
-const handleApiError = (error: any): never => {
-  const msg = error?.message || "";
-  if (msg.includes("429") || msg.toLowerCase().includes("exhausted") || msg.toLowerCase().includes("rate limit")) {
-    throw new Error("API_RATE_LIMIT");
-  }
-  if (msg.includes("API_KEY_INVALID")) {
-    throw new Error("API_KEY_ERROR");
-  }
-  throw new Error("SERVICE_UNAVAILABLE");
-};
-
-/**
- * Autocomplete: Fast suggestions for location input.
+ * Autocomplete: Uses gemini-flash-lite-latest for extremely fast location suggestions.
  */
 export const getDestinationSuggestions = async (input: string): Promise<string[]> => {
   if (!input || input.trim().length < 2) return [];
   const ai = getAi();
   
-  const prompt = `Task: Provide exactly 5 real-world travel destinations (City, Country) that start with or closely match: "${input}". 
-  Format: JSON array of strings only.`;
+  const prompt = `List 5 travel destinations (City, Country) starting with or relevant to: "${input}". Output ONLY a JSON array of strings. Be concise.`;
 
   try {
     const response = await ai.models.generateContent({
@@ -44,29 +23,30 @@ export const getDestinationSuggestions = async (input: string): Promise<string[]
           type: Type.ARRAY,
           items: { type: Type.STRING }
         },
+        maxOutputTokens: 250, // Increased to prevent "Unterminated string" or "Unexpected end of JSON" errors
         thinkingConfig: { thinkingBudget: 0 }
       }
     });
 
     const text = response.text?.trim();
     if (!text) return [];
-    const results = JSON.parse(text);
-    return Array.isArray(results) ? results.slice(0, 5) : [];
+    
+    // Robust parsing: strip potential markdown code blocks and whitespace
+    const cleanJson = text.replace(/^```json\n?/, '').replace(/\n?```$/, '').trim();
+    return JSON.parse(cleanJson);
   } catch (error) {
-    console.warn("Autocomplete failed:", error);
+    console.error("Failed to fetch suggestions:", error);
     return [];
   }
 };
 
 /**
- * Illustration Generation: High-res travel photography.
+ * Illustration Generation: Uses gemini-2.5-flash-image.
  */
 export const generateDestinationIllustration = async (destination: string, heroSearchTerm?: string): Promise<HeroImage | undefined> => {
   const ai = getAi();
   
-  const prompt = `A professional, ultra-high resolution travel photography image of ${destination}. 
-  Style: Cinematic, professional photography, stunning lighting, wide angle, vibrant colors. 
-  Context: ${heroSearchTerm || 'scenic vista'}. No text, no logos, no watermarks.`;
+  const prompt = `Professional travel photography of ${destination}. Context: ${heroSearchTerm || 'scenic vista'}. Ultra-high resolution, cinematic lighting, luxury magazine style. No text.`;
 
   try {
     const response = await ai.models.generateContent({
@@ -75,173 +55,147 @@ export const generateDestinationIllustration = async (destination: string, heroS
         parts: [{ text: prompt }]
       },
       config: {
-        imageConfig: { aspectRatio: "16:9" }
+        imageConfig: {
+          aspectRatio: "16:9"
+        }
       }
     });
 
-    if (response.candidates?.[0]?.content?.parts) {
-      for (const part of response.candidates[0].content.parts) {
-        if (part.inlineData) {
-          return {
-            url: `data:image/png;base64,${part.inlineData.data}`,
-            photographerName: "TripWise AI Artist",
-            photographerUrl: "#"
-          };
-        }
+    for (const part of response.candidates[0].content.parts) {
+      if (part.inlineData) {
+        const base64Data = part.inlineData.data;
+        const imageUrl = `data:image/png;base64,${base64Data}`;
+        
+        return {
+          url: imageUrl,
+          photographerName: "TripWise AI Artist",
+          photographerUrl: "#"
+        };
       }
     }
-    throw new Error("No image generated");
+    
+    return undefined;
   } catch (error) {
+    console.error("Failed to generate AI image:", error);
     return {
-      url: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80",
-      photographerName: "Travel Collection",
+      url: "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80",
+      photographerName: "Curated Collection",
       photographerUrl: "#"
     };
   }
 };
 
 /**
- * Itinerary Generation.
+ * Itinerary Generation: Uses gemini-3-flash-preview for the best balance of speed and reasoning.
  */
 export const generateItinerary = async (details: TripDetails): Promise<Itinerary> => {
   const ai = getAi();
   
-  const prompt = `Create a bespoke travel itinerary for a ${details.days}-day trip to ${details.destination} starting on ${details.startDate}. 
-  Objective: ${details.objective}. 
-  Detailed Plan: Include title, summary, heroSearchTerm (3 tags), and daily theme with weather and activities.`;
+  const prompt = `Create a travel itinerary for ${details.days} days in ${details.destination} starting ${details.startDate}. Objective: ${details.objective}. 
+  Provide title, summary, 3-4 comma-separated heroSearchTerm tags, and daily Morning/Afternoon/Evening activities with realistic weather.`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            summary: { type: Type.STRING },
-            heroSearchTerm: { type: Type.STRING },
-            days: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  day: { type: Type.NUMBER },
-                  theme: { type: Type.STRING },
-                  weather: {
+  const response = await ai.models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: prompt,
+    config: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          summary: { type: Type.STRING },
+          heroSearchTerm: { type: Type.STRING },
+          days: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                day: { type: Type.NUMBER },
+                theme: { type: Type.STRING },
+                weather: {
+                  type: Type.OBJECT,
+                  properties: {
+                    condition: { type: Type.STRING },
+                    tempHigh: { type: Type.NUMBER },
+                    tempLow: { type: Type.NUMBER }
+                  },
+                  required: ["condition", "tempHigh", "tempLow"]
+                },
+                activities: {
+                  type: Type.ARRAY,
+                  items: {
                     type: Type.OBJECT,
                     properties: {
-                      condition: { type: Type.STRING },
-                      tempHigh: { type: Type.NUMBER },
-                      tempLow: { type: Type.NUMBER }
-                    }
-                  },
-                  activities: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        time: { type: Type.STRING },
-                        duration: { type: Type.STRING },
-                        title: { type: Type.STRING },
-                        description: { type: Type.STRING },
-                        location: { type: Type.STRING }
-                      }
-                    }
+                      time: { type: Type.STRING },
+                      duration: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      description: { type: Type.STRING },
+                      location: { type: Type.STRING }
+                    },
+                    required: ["time", "duration", "title", "description"]
                   }
                 }
-              }
+              },
+              required: ["day", "theme", "activities"]
             }
           }
         },
-        thinkingConfig: { thinkingBudget: 0 }
-      }
-    });
+        required: ["title", "summary", "heroSearchTerm", "days"]
+      },
+      thinkingConfig: { thinkingBudget: 0 }
+    }
+  });
 
-    const json = response.text?.trim();
-    if (!json) throw new Error("Empty response");
-    return JSON.parse(json);
-  } catch (error) {
-    return handleApiError(error);
+  const json = response.text?.trim();
+  if (!json) throw new Error("Our planners are temporarily unavailable. Please try again.");
+  
+  try {
+    const cleanJson = json.replace(/^```json\n?/, '').replace(/\n?```$/, '').trim();
+    return JSON.parse(cleanJson);
+  } catch (e) {
+    console.error("Failed to parse itinerary JSON:", e, json);
+    throw new Error("The itinerary was generated but is in an invalid format. Please try again.");
   }
 };
 
-/**
- * Robust Search Discovery.
- */
-export const searchTravelData = async (query: string, isFlight: boolean = false, useGrounding: boolean = true): Promise<SearchResult> => {
+export const searchTravelData = async (query: string, isFlight: boolean = false): Promise<SearchResult> => {
   const ai = getAi();
   
-  const structuralRules = isFlight 
-    ? `Provide 3 current flight options. Use this format:
-       [OPTION_START]
+  const prompt = isFlight 
+    ? `Find 3 flight options for: ${query}. 
+       Format exactly:
        NAME: [Airline]
        DURATION: [h/m]
-       STOPS: [Stops]
-       TIMES: [Window]
+       STOPS: [Number]
+       TIMES: [Dep-Arr]
        LAYOVERS: [Cities/None]
+       AMENITIES: [Features]
        PRICE: [Cost]
        TAG: [Label]
        REASONING: [Why]
-       [OPTION_END]
        ---`
-    : `Provide 3 real hotel options. Use this format:
-       [OPTION_START]
+    : `Find 3 hotels for: ${query}.
+       Format:
        NAME: [Name]
-       RATING: [Score]
+       RATING: [X/5]
        PRICE: [Rate]
        TAG: [Label]
        REASONING: [Why]
-       CONTEXT: [Atmosphere]
-       [OPTION_END]
+       CONTEXT: [Location]
        ---`;
 
-  const prompt = `Task: ${query}.
-  Requirement: Return ONLY 3 structured blocks using the format provided. 
-  ${useGrounding ? 'Use real-time search data.' : 'Use your internal knowledge if live search is limited.'}
-  
-  ${structuralRules}`;
+  const response = await ai.models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: prompt,
+    config: {
+      tools: [{ googleSearch: {} }],
+      thinkingConfig: { thinkingBudget: 0 },
+      maxOutputTokens: 2000, // Increased to ensure long search results aren't cut off
+    },
+  });
 
-  try {
-    const config: any = {
-      maxOutputTokens: 2000,
-      thinkingConfig: { thinkingBudget: 0 }
-    };
-
-    if (useGrounding) {
-      config.tools = [{ googleSearch: {} }];
-    }
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: prompt,
-      config: config,
-    });
-
-    const text = response.text || "";
-    
-    if (text.length < 50 || !text.includes('NAME:')) {
-      if (useGrounding) throw new Error("Grounded search failed format check");
-    }
-
-    const chunks = (response.candidates?.[0]?.groundingMetadata?.groundingChunks as any[]) || [];
-
-    return {
-      text: text,
-      sources: chunks
-    };
-  } catch (error: any) {
-    const msg = error?.message || "";
-    if (msg.includes("429") || msg.toLowerCase().includes("exhausted") || msg.toLowerCase().includes("rate limit")) {
-      throw new Error("API_RATE_LIMIT");
-    }
-
-    if (useGrounding) {
-      console.warn("Retrying search without grounding tool...");
-      return searchTravelData(query, isFlight, false);
-    }
-    
-    return handleApiError(error);
-  }
+  return {
+    text: response.text || "No options found.",
+    sources: (response.candidates?.[0]?.groundingMetadata?.groundingChunks as any[]) || []
+  };
 };
