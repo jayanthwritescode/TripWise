@@ -14,7 +14,9 @@ A thoughtful AI-powered travel architecture tool, designed to curate bespoke iti
 
 Watch the demonstration of how TripWise creates perfect journeys in seconds:
 
-[![TripWise Demo](https://img.youtube.com/vi/--DGFP2jW7s/0.jpg)](https://youtu.be/--DGFP2jW7s)
+<a href="https://youtu.be/--DGFP2jW7s" target="_blank">
+  <img src="https://img.youtube.com/vi/--DGFP2jW7s/maxresdefault.jpg" alt="TripWise Demo Video" style="width: 100%; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
+</a>
 
 ## Tech Stack
 

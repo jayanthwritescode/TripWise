@@ -3,6 +3,8 @@ import React from 'react';
 import { Plane, ArrowRight, Sparkles, Map, Heart, Compass, History, Trash2, ChevronRight, MapPin, Calendar, Building, Clock, LogIn, LogOut, User as UserIcon, Cloud } from 'lucide-react';
 import { SavedTrip } from '../types';
 import { User } from 'firebase/auth';
+import { Settings } from 'lucide-react';
+import ApiKeyModal from './ApiKeyModal';
 
 interface LandingPageProps {
   onStart: () => void;
@@ -17,6 +19,8 @@ const formatDate = (dateStr: string) => {
 };
 
 const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTrip, onDeleteTrip }) => {
+  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = React.useState(false);
+
   return (
     <div className="relative min-h-screen bg-[#FBFCFE] flex flex-col items-center overflow-x-hidden">
       {/* Globe Visualization Background */}
@@ -36,6 +40,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTr
         </div>
 
         <div className="flex items-center gap-4">
+          <button 
+            onClick={() => setIsApiKeyModalOpen(true)}
+            className="p-2.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all flex items-center gap-2 font-medium text-sm"
+          >
+            <Settings className="w-5 h-5" />
+            <span className="hidden md:inline">API Settings</span>
+          </button>
         </div>
       </nav>
 
@@ -55,7 +66,14 @@ const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTr
         </p>
         
         <button 
-          onClick={onStart}
+          onClick={() => {
+            const key = localStorage.getItem('tripwise_gemini_key');
+            if (!key || key.trim() === '') {
+              setIsApiKeyModalOpen(true);
+            } else {
+              onStart();
+            }
+          }}
           className="cta-premium px-10 py-5 md:px-14 md:py-7 rounded-full text-white text-lg md:text-xl font-bold flex items-center gap-4 mx-auto animate-in fade-in zoom-in-95 duration-1000 delay-500 active:scale-95 z-20"
         >
           Begin Curation <ArrowRight className="w-6 h-6" />
@@ -211,6 +229,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onStart, savedTrips, onLoadTr
           <p className="text-white/20 text-[9px] font-black uppercase tracking-[0.2em]">© 2026 TripWise.</p>
         </div>
       </footer>
+      
+      <ApiKeyModal isOpen={isApiKeyModalOpen} onClose={() => setIsApiKeyModalOpen(false)} />
     </div>
   );
 };

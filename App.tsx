@@ -7,7 +7,8 @@ import TripForm from './components/TripForm';
 import ItineraryDisplay from './components/ItineraryDisplay';
 import SearchWidget from './components/SearchWidget';
 import LandingPage from './components/LandingPage';
-import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, Check, Loader2 } from 'lucide-react';
+import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, Check, Loader2, Settings } from 'lucide-react';
+import ApiKeyModal from './components/ApiKeyModal';
 import { db, collection, query, onSnapshot, doc, setDoc, deleteDoc, Timestamp, handleFirestoreError, OperationType } from './firebase';
 
 const STORAGE_KEY = 'tripwise_saved_trips';
@@ -84,6 +85,7 @@ const App: React.FC = () => {
   const [isSaved, setIsSaved] = useState(false);
   const [activeTripId, setActiveTripId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
   
   const plannerRef = useRef<HTMLDivElement>(null);
 
@@ -329,6 +331,15 @@ const App: React.FC = () => {
                 <div className="h-8 w-[1px] bg-gray-100 mx-2 hidden md:block"></div>
 
                 <button 
+                  onClick={() => setIsApiKeyModalOpen(true)}
+                  className="p-2.5 text-gray-500 hover:text-indigo-600 hover:bg-gray-100 rounded-xl transition-all flex items-center gap-2 font-medium text-sm"
+                >
+                  <Settings className="w-5 h-5" /> 
+                </button>
+
+                <div className="h-8 w-[1px] bg-gray-100 mx-2 hidden md:block"></div>
+
+                <button 
                   onClick={handleReset}
                   className="p-2.5 text-gray-400 hover:text-indigo-600 hover:bg-gray-100 rounded-xl transition-all flex items-center gap-2 font-medium text-sm"
                 >
@@ -382,6 +393,9 @@ const App: React.FC = () => {
           </footer>
         </div>
       )}
+      
+      {/* API Key Modal */}
+      <ApiKeyModal isOpen={isApiKeyModalOpen} onClose={() => setIsApiKeyModalOpen(false)} />
     </div>
   );
 };
