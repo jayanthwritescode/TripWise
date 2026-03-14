@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot, addDoc, deleteDoc, getDocFromServer, Timestamp } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot, addDoc, deleteDoc, getDocFromServer, getDocs, Timestamp } from 'firebase/firestore';
 import firebaseConfig from './firebase-applet-config.json';
 
 // Initialize Firebase
@@ -81,5 +81,5 @@ async function testConnection() {
 
 testConnection();
 
-export { onAuthStateChanged, collection, query, where, onSnapshot, doc, getDoc, setDoc, addDoc, deleteDoc, Timestamp };
+export { onAuthStateChanged, collection, query, where, onSnapshot, doc, getDoc, setDoc, addDoc, deleteDoc, getDocs, Timestamp };
 export type { User };

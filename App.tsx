@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { TripDetails, Itinerary, SavedTrip, FlightInfo, HotelInfo, Activity, HeroImage } from './types';
-import { generateItinerary, generateDestinationIllustration } from './services/gemini';
+import { generateDestinationIllustration } from './services/gemini';
+import { FirebaseAILogic } from './services/FirebaseAILogic';
 import TripForm from './components/TripForm';
 import ItineraryDisplay from './components/ItineraryDisplay';
 import SearchWidget from './components/SearchWidget';
@@ -168,7 +169,7 @@ const App: React.FC = () => {
     setView('itinerary');
     
     try {
-      const itineraryPromise = generateItinerary(details);
+      const itineraryPromise = FirebaseAILogic.generateItinerary(details);
       const illustrationPromise = generateDestinationIllustration(details.destination);
       
       const [itineraryResult, initialHeroImage] = await Promise.all([

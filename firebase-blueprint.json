@@ -25,6 +25,17 @@
         "savedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "details", "itinerary", "savedAt"]
+    },
+    "CachedItinerary": {
+      "title": "CachedItinerary",
+      "description": "A globally cached itinerary to prevent redundant AI calls",
+      "type": "object",
+      "properties": {
+        "cacheKey": { "type": "string", "description": "Hash or slug of destination + days + objective" },
+        "itinerary": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cacheKey", "itinerary", "createdAt"]
     }
   },
   "firestore": {
@@ -35,6 +46,10 @@
     "/users/{userId}/savedTrips/{tripId}": {
       "schema": "SavedTrip",
       "description": "Trips saved by the user"
+    },
+    "/itineraryCache/{cacheId}": {
+      "schema": "CachedItinerary",
+      "description": "Global cache for generated itineraries"
     }
   }
 }
