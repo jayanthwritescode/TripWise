@@ -29,29 +29,23 @@ Watch the demonstration of how TripWise creates perfect journeys in seconds:
 
 ### Prerequisites
 
-You will need Node.js and npm installed on your local machine. You will also need your own Gemini API key.
+You will need Node.js and npm installed on your local machine.
 
 1. **Get an API Key:** Navigate to [Google AI Studio](https://aistudio.google.com/app/apikey) and generate a new key.
-2. **Setup Firebase Project (Optional but recommended for full use):** Create a new project in the [Firebase Console](https://console.firebase.google.com/).
 
 ### Installation
 
-1. Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
-
-2. Open the `.env` file and paste your credentials. If you are not utilizing Firebase Hosting or Firestore directly, simply populating `VITE_FIREBASE_API_KEY` is usually sufficient for the AI to function when using the `GoogleAIBackend()`.
-
-3. Install the dependencies:
+1. Install the dependencies:
    ```bash
    npm install
    ```
 
-4. Start the development server:
+2. Start the development server:
    ```bash
    npm run dev
    ```
+
+3. Open the application in your browser and click "API Settings" or "Begin Curation". You'll be prompted to input your specific Gemini API key. This key is stored purely locally in your browser's persistent storage.
 
 ## Design Philosophy
 
@@ -65,8 +59,6 @@ TripWise is configured seamlessly with Firebase Hosting. To deploy your own inst
 npm run build
 firebase deploy --only hosting
 ```
-
-Your API Keys injected into `.env` at build-time will be properly scaffolded for your production environment. 
 
 ## License
 MIT

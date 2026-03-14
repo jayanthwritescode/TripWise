@@ -1,23 +1,23 @@
 import { getAI, getGenerativeModel, getImagenModel, SchemaType, GoogleAIBackend } from 'firebase/ai';
-import { app } from '../firebase';
 import { initializeApp, getApps } from 'firebase/app';
 import { TripDetails, Itinerary, SearchResult, FlightInfo, HeroImage, GroundingChunk } from "../types";
 
 const getAiInstance = () => {
   const customKey = localStorage.getItem('tripwise_gemini_key');
-  if (customKey && customKey.trim() !== '') {
-    const existingApps = getApps();
-    const customApp = existingApps.find(a => a.name.startsWith('CustomTripwiseAI_') && a.options.apiKey === customKey);
-    
-    if (customApp) {
-      return getAI(customApp, { backend: new GoogleAIBackend() });
-    } else {
-      const uniqueName = 'CustomTripwiseAI_' + Date.now();
-      const newApp = initializeApp({ ...app.options, apiKey: customKey }, uniqueName);
-      return getAI(newApp, { backend: new GoogleAIBackend() });
-    }
+  if (!customKey || customKey.trim() === '') {
+    throw new Error("Missing Gemini API Key. Please configure your API key in the settings.");
   }
-  return getAI(app, { backend: new GoogleAIBackend() });
+  
+  const existingApps = getApps();
+  const customApp = existingApps.find(a => a.name.startsWith('TripwiseAI_') && a.options.apiKey === customKey);
+  
+  if (customApp) {
+    return getAI(customApp, { backend: new GoogleAIBackend() });
+  } else {
+    const uniqueName = 'TripwiseAI_' + Date.now();
+    const newApp = initializeApp({ apiKey: customKey }, uniqueName);
+    return getAI(newApp, { backend: new GoogleAIBackend() });
+  }
 };
 /**
  * Autocomplete: Uses gemini-flash-lite-latest for extremely fast location suggestions.

@@ -1,15 +1,13 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { TripDetails, Itinerary, SavedTrip, FlightInfo, HotelInfo, Activity, HeroImage } from './types';
-import { generateDestinationIllustration } from './services/gemini';
-import { FirebaseAILogic } from './services/FirebaseAILogic';
+import { generateDestinationIllustration, generateItinerary } from './services/gemini';
 import TripForm from './components/TripForm';
 import ItineraryDisplay from './components/ItineraryDisplay';
 import SearchWidget from './components/SearchWidget';
 import LandingPage from './components/LandingPage';
 import { Plane, Save, History, Trash2, ChevronRight, Sparkles, MoveLeft, Check, Loader2, Settings } from 'lucide-react';
 import ApiKeyModal from './components/ApiKeyModal';
-import { db, collection, query, onSnapshot, doc, setDoc, deleteDoc, Timestamp, handleFirestoreError, OperationType } from './firebase';
 
 const STORAGE_KEY = 'tripwise_saved_trips';
 
@@ -123,7 +121,7 @@ const App: React.FC = () => {
     setView('itinerary');
     
     try {
-      const itineraryPromise = FirebaseAILogic.generateItinerary(details);
+      const itineraryPromise = generateItinerary(details);
       const illustrationPromise = generateDestinationIllustration(details.destination);
       
       const [itineraryResult, initialHeroImage] = await Promise.all([

@@ -2,7 +2,6 @@
 import React from 'react';
 import { Plane, ArrowRight, Sparkles, Map, Heart, Compass, History, Trash2, ChevronRight, MapPin, Calendar, Building, Clock, LogIn, LogOut, User as UserIcon, Cloud } from 'lucide-react';
 import { SavedTrip } from '../types';
-import { User } from 'firebase/auth';
 import { Settings } from 'lucide-react';
 import ApiKeyModal from './ApiKeyModal';
 
