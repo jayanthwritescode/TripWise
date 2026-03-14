@@ -15,7 +15,10 @@ const getAiInstance = () => {
     return getAI(customApp, { backend: new GoogleAIBackend() });
   } else {
     const uniqueName = 'TripwiseAI_' + Date.now();
-    const newApp = initializeApp({ apiKey: customKey }, uniqueName);
+    const newApp = initializeApp({ 
+      apiKey: customKey,
+      projectId: 'tripwise-hosting' 
+    }, uniqueName);
     return getAI(newApp, { backend: new GoogleAIBackend() });
   }
 };
