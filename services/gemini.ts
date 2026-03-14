@@ -1,9 +1,24 @@
-import { getAI, getGenerativeModel, SchemaType, GoogleAIBackend } from 'firebase/ai';
+import { getAI, getGenerativeModel, getImagenModel, SchemaType, GoogleAIBackend } from 'firebase/ai';
 import { app } from '../firebase';
-import { TripDetails, Itinerary, SearchResult, FlightInfo, HeroImage } from "../types";
+import { initializeApp, getApps } from 'firebase/app';
+import { TripDetails, Itinerary, SearchResult, FlightInfo, HeroImage, GroundingChunk } from "../types";
 
-const ai = getAI(app, { backend: new GoogleAIBackend() });
-
+const getAiInstance = () => {
+  const customKey = localStorage.getItem('tripwise_gemini_key');
+  if (customKey && customKey.trim() !== '') {
+    const existingApps = getApps();
+    const customApp = existingApps.find(a => a.name.startsWith('CustomTripwiseAI_') && a.options.apiKey === customKey);
+    
+    if (customApp) {
+      return getAI(customApp, { backend: new GoogleAIBackend() });
+    } else {
+      const uniqueName = 'CustomTripwiseAI_' + Date.now();
+      const newApp = initializeApp({ ...app.options, apiKey: customKey }, uniqueName);
+      return getAI(newApp, { backend: new GoogleAIBackend() });
+    }
+  }
+  return getAI(app, { backend: new GoogleAIBackend() });
+};
 /**
  * Autocomplete: Uses gemini-flash-lite-latest for extremely fast location suggestions.
  */
@@ -13,7 +28,7 @@ export const getDestinationSuggestions = async (input: string): Promise<string[]
   const prompt = `List 5 travel destinations (City, Country) starting with or relevant to: "${input}". Output ONLY a JSON array of strings. Be concise.`;
 
   try {
-    const model = getGenerativeModel(ai, {
+    const model = getGenerativeModel(getAiInstance(), {
       model: "gemini-flash-lite-latest",
       generationConfig: {
         responseMimeType: "application/json",
@@ -45,26 +60,20 @@ export const generateDestinationIllustration = async (destination: string, heroS
   const prompt = `Professional travel photography of ${destination}. Context: ${heroSearchTerm || 'scenic vista'}. Ultra-high resolution, cinematic lighting, luxury magazine style. No text.`;
 
   try {
-    // Note: firebase/ai may not natively expose imageConfig types for 2.5-flash-image in generateContent,
-    // so we provide standard config and extract inlineData just like before.
-    const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash-image' });
-    const response = await model.generateContent(prompt);
+    // Use getImagenModel specifically designed for Imagen 3 models
+    const model = getImagenModel(getAiInstance(), { model: 'imagen-3.0-generate-002' });
+    const response = await model.generateImages(prompt);
 
-    const candidates = response.response.candidates;
-    if (candidates && candidates.length > 0) {
-      const parts = candidates[0].content.parts;
-      for (const part of parts) {
-        if (part.inlineData) {
-          const base64Data = part.inlineData.data;
-          const imageUrl = `data:image/png;base64,${base64Data}`;
-          
-          return {
-            url: imageUrl,
-            photographerName: "TripWise AI Artist",
-            photographerUrl: "#"
-          };
-        }
-      }
+    if (response.images && response.images.length > 0) {
+      const base64Data = response.images[0].bytesBase64Encoded;
+      const mimeType = response.images[0].mimeType || 'image/png';
+      const imageUrl = `data:${mimeType};base64,${base64Data}`;
+      
+      return {
+        url: imageUrl,
+        photographerName: "TripWise AI Artist",
+        photographerUrl: "#"
+      };
     }
     
     return undefined;
@@ -86,7 +95,7 @@ export const generateItinerary = async (details: TripDetails): Promise<Itinerary
   Provide title, summary, 3-4 comma-separated heroSearchTerm tags, and daily Morning/Afternoon/Evening activities with realistic weather.`;
 
   try {
-    const model = getGenerativeModel(ai, {
+    const model = getGenerativeModel(getAiInstance(), {
       model: "gemini-3-flash-preview",
       generationConfig: {
         responseMimeType: "application/json",
@@ -174,19 +183,36 @@ export const searchTravelData = async (query: string, isFlight: boolean = false)
        ---`;
 
   try {
-    const model = getGenerativeModel(ai, {
-      model: "gemini-3-flash-preview",
+    const model = getGenerativeModel(getAiInstance(), {
+      // Use 1.5-pro for reliable search grounding
+      model: "gemini-1.5-pro",
       generationConfig: {
         maxOutputTokens: 2000,
       },
-      tools: [{ googleSearch: {} }] // If the SDK type definition misses googleSearch, this might throw a ts error, but should run fine
+      tools: [{ googleSearch: {} }] as any // Bypass strict TS errors for tool structure
     });
 
     const response = await model.generateContent(prompt);
+    
+    // Extract search grounding metadata
+    const candidates = response.response.candidates;
+    const sources: GroundingChunk[] = [];
+    if (candidates && candidates.length > 0 && candidates[0].groundingMetadata?.groundingChunks) {
+      for (const chunk of candidates[0].groundingMetadata.groundingChunks) {
+        if (chunk.web && chunk.web.uri) {
+          sources.push({
+            web: {
+              uri: chunk.web.uri,
+              title: chunk.web.title || chunk.web.uri
+            }
+          });
+        }
+      }
+    }
 
     return {
       text: response.response.text() || "No options found.",
-      sources: [] // Ignoring grounding chunks as they are complex to extract generically
+      sources
     };
   } catch (e) {
       console.error(e);
