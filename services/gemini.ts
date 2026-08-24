@@ -1,22 +1,29 @@
-import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
+import { GoogleGenAI, Type } from "@google/genai";
 import { TripDetails, Itinerary, SearchResult, HeroImage, GroundingChunk } from "../types";
 
-let genAI: GoogleGenerativeAI | null = null;
+let ai: GoogleGenAI | null = null;
 let lastUsedKey: string | null = null;
 
-const getGenAI = () => {
+const getAI = () => {
   const customKey = localStorage.getItem('tripwise_gemini_key');
   if (!customKey || customKey.trim() === '') {
     throw new Error("Missing Gemini API Key. Please configure your API key in the settings.");
   }
 
-  if (genAI && lastUsedKey === customKey) {
-    return genAI;
+  if (ai && lastUsedKey === customKey) {
+    return ai;
   }
   
-  genAI = new GoogleGenerativeAI(customKey);
+  ai = new GoogleGenAI({
+    apiKey: customKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      }
+    }
+  });
   lastUsedKey = customKey;
-  return genAI;
+  return ai;
 };
 
 /**
@@ -41,128 +48,180 @@ const extractJson = (text: string): string => {
   }
   return text.trim();
 };
+
 /**
- * Autocomplete: Uses gemini-flash-lite-latest for extremely fast location suggestions.
+ * Autocomplete: Uses gemini-3.1-flash-lite for extremely fast location suggestions.
  */
 export const getDestinationSuggestions = async (input: string): Promise<string[]> => {
   if (!input || input.trim().length < 2) return [];
   
-  const prompt = `List 5 travel destinations (City, Country) starting with or relevant to: "${input}". Output ONLY a JSON array of strings. Be concise.`;
+  const prompt = `List 5 popular travel destinations (City, Country) starting with or matching: "${input}". Return ONLY a JSON array of strings. Example: ["Paris, France", "Prague, Czech Republic"]`;
 
   try {
-    const model = getGenAI().getGenerativeModel({
-      model: "gemini-2.0-flash-lite",
-      generationConfig: {
+    const aiClient = getAI();
+    const response = await aiClient.models.generateContent({
+      model: "gemini-3.1-flash-lite",
+      contents: prompt,
+      config: {
         responseMimeType: "application/json",
         responseSchema: {
-          type: SchemaType.ARRAY,
-          items: { type: SchemaType.STRING }
+          type: Type.ARRAY,
+          items: { type: Type.STRING }
         },
-        maxOutputTokens: 100,
-        temperature: 0.1
+        temperature: 0.2
       }
     });
 
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
+    const text = response.text;
     if (!text) return [];
     
     const cleanJson = extractJson(text);
     const parsed = JSON.parse(cleanJson);
     
-    // Attempt to handle if AI incorrectly nests or provides objects instead
     if (Array.isArray(parsed)) {
-       return parsed.map(item => typeof item === 'string' ? item : (item.name || item.city || Object.values(item)[0] || ''));
+      return parsed
+        .map(item => typeof item === 'string' ? item : (item.name || item.city || Object.values(item)[0] || ''))
+        .filter(item => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 5);
     }
     return [];
   } catch (error: any) {
-    // Suppress console error if user simply aborted/hit quota to prevent UI crashes
     console.warn("Location autocomplete fallback:", error?.message || error);
     return [];
   }
 };
 
 /**
- * Illustration Generation: Uses gemini-2.5-flash-image.
+ * Illustration Generation: Uses Gemini / Imagen image generation with dynamic fallback
  */
 export const generateDestinationIllustration = async (destination: string, heroSearchTerm?: string): Promise<HeroImage | undefined> => {
-  const prompt = `Professional travel photography of ${destination}. Context: ${heroSearchTerm || 'scenic vista'}. Ultra-high resolution, cinematic lighting, luxury magazine style. No text.`;
+  const prompt = `Professional scenic travel photography of ${destination}. ${heroSearchTerm ? `Featuring ${heroSearchTerm}.` : ''} Stunning panoramic landmark view, golden hour sunlight, luxury travel magazine editorial, ultra-high resolution, vibrant atmosphere. No text, no logos.`;
 
-  try {
-    // Note: Imagen is NOT currently in the standard public @google/genai SDK in a direct way like this.
-    // We will use a high-quality Unsplash fallback for now to ensure NO errors, 
-    // or we can use Gemini Pro Vision if needed. To be SAFEST and 100% error free:
-    return {
-      url: `https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80`,
-      photographerName: "Curated Collection",
-      photographerUrl: "#"
-    };
-  } catch (error: any) {
-    console.warn("Destination image generation fallback:", error?.message || error);
-    return {
-      url: "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=1600&q=80",
-      photographerName: "Curated Collection",
-      photographerUrl: "#"
-    };
+  const imageModels = ["gemini-3.1-flash-image", "gemini-2.5-flash-image", "imagen-3.0-generate-002"];
+  
+  for (const modelName of imageModels) {
+    try {
+      const aiClient = getAI();
+      const response = await aiClient.models.generateContent({
+        model: modelName,
+        contents: {
+          parts: [{ text: prompt }]
+        },
+        config: {
+          imageConfig: {
+            aspectRatio: "16:9"
+          }
+        }
+      });
+
+      const candidates = response.candidates;
+      if (candidates && candidates.length > 0) {
+        const parts = candidates[0].content?.parts;
+        if (parts) {
+          for (const part of parts) {
+            if (part.inlineData && part.inlineData.data) {
+              const mimeType = part.inlineData.mimeType || 'image/png';
+              return {
+                url: `data:${mimeType};base64,${part.inlineData.data}`,
+                photographerName: `${destination} AI Capture`,
+                photographerUrl: "#"
+              };
+            }
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn(`Model ${modelName} image generation attempt:`, err?.message || err);
+    }
   }
+
+  // Fallback to high-quality curated travel photography
+  const curatedDestinations: Record<string, string> = {
+    paris: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1600&q=80",
+    tokyo: "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=1600&q=80",
+    rome: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=1600&q=80",
+    london: "https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=1600&q=80",
+    "new york": "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=1600&q=80",
+    bali: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1600&q=80",
+    dubai: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=1600&q=80",
+    barcelona: "https://images.unsplash.com/photo-1539037116277-4db20889f2d4?auto=format&fit=crop&w=1600&q=80",
+    amsterdam: "https://images.unsplash.com/photo-1534351590666-13e3e96b5017?auto=format&fit=crop&w=1600&q=80",
+    kyoto: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1600&q=80",
+    singapore: "https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=1600&q=80",
+    sydney: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=1600&q=80",
+    santorini: "https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=1600&q=80",
+    venice: "https://images.unsplash.com/photo-1514890547357-a9ee288728e0?auto=format&fit=crop&w=1600&q=80",
+    prague: "https://images.unsplash.com/photo-1541849546-216549ae216d?auto=format&fit=crop&w=1600&q=80"
+  };
+
+  const destKey = Object.keys(curatedDestinations).find(k => destination.toLowerCase().includes(k));
+  const fallbackUrl = destKey 
+    ? curatedDestinations[destKey] 
+    : `https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1600&q=80`;
+
+  return {
+    url: fallbackUrl,
+    photographerName: `${destination} Travel Collection`,
+    photographerUrl: "https://unsplash.com"
+  };
 };
 
 /**
- * Itinerary Generation: Uses gemini-3-flash-preview for the best balance of speed and reasoning.
+ * Itinerary Generation: Uses gemini-3.7-flash for top-tier travel planning.
  */
 export const generateItinerary = async (details: TripDetails): Promise<Itinerary> => {  
   const prompt = `Create a travel itinerary for ${details.days} days in ${details.destination} starting ${details.startDate}. Objective: ${details.objective}. 
   Provide title, summary, 3-4 comma-separated heroSearchTerm tags, and daily Morning/Afternoon/Evening activities with realistic weather.`;
 
-  // Define models in priority order for quota fallback
-  // Removed gemini-1.5-pro as some regional keys hit 404 on v1beta
-  const models = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-8b"];
+  const models = ["gemini-3.7-flash", "gemini-3.1-flash-lite"];
   let lastError: any = null;
 
   for (const modelName of models) {
     try {
-      const model = getGenAI().getGenerativeModel({
+      const aiClient = getAI();
+      const response = await aiClient.models.generateContent({
         model: modelName,
-        generationConfig: {
+        contents: prompt,
+        config: {
           responseMimeType: "application/json",
           responseSchema: {
-            type: SchemaType.OBJECT,
+            type: Type.OBJECT,
             properties: {
-              title: { type: SchemaType.STRING },
-              summary: { type: SchemaType.STRING },
-              heroSearchTerm: { type: SchemaType.STRING },
+              title: { type: Type.STRING },
+              summary: { type: Type.STRING },
+              heroSearchTerm: { type: Type.STRING },
               days: {
-                type: SchemaType.ARRAY,
+                type: Type.ARRAY,
                 items: {
-                  type: SchemaType.OBJECT,
+                  type: Type.OBJECT,
                   properties: {
-                    day: { type: SchemaType.NUMBER },
-                    theme: { type: SchemaType.STRING },
+                    day: { type: Type.NUMBER },
+                    theme: { type: Type.STRING },
                     weather: {
-                      type: SchemaType.OBJECT,
+                      type: Type.OBJECT,
                       properties: {
-                        condition: { type: SchemaType.STRING },
-                        tempHigh: { type: SchemaType.NUMBER },
-                        tempLow: { type: SchemaType.NUMBER }
+                        condition: { type: Type.STRING },
+                        tempHigh: { type: Type.NUMBER },
+                        tempLow: { type: Type.NUMBER }
                       },
                       required: ["condition", "tempHigh", "tempLow"]
                     },
                     activities: {
-                      type: SchemaType.ARRAY,
+                      type: Type.ARRAY,
                       items: {
-                        type: SchemaType.OBJECT,
+                        type: Type.OBJECT,
                         properties: {
-                          time: { type: SchemaType.STRING },
-                          duration: { type: SchemaType.STRING },
-                          title: { type: SchemaType.STRING },
-                          description: { type: SchemaType.STRING },
-                          location: { type: SchemaType.STRING }
+                          time: { type: Type.STRING },
+                          duration: { type: Type.STRING },
+                          title: { type: Type.STRING },
+                          description: { type: Type.STRING },
+                          location: { type: Type.STRING }
                         },
                         required: ["time", "duration", "title", "description"]
                       }
                     }
                   },
-                  required: ["day", "theme", "activities"]
+                  required: ["day", "theme", "activities", "weather"]
                 }
               }
             },
@@ -171,21 +230,17 @@ export const generateItinerary = async (details: TripDetails): Promise<Itinerary
         }
       });
 
-      const result = await model.generateContent(prompt);
-      const json = result.response.text();
-      
+      const json = response.text;
       if (!json) continue;
       
       const cleanJson = extractJson(json);
       return JSON.parse(cleanJson) as Itinerary;
     } catch (e: any) {
       lastError = e;
-      // If it's a 429 quota error, we definitely want to try the next model
       if (e.message?.includes('429') || e.message?.includes('quota')) {
         console.warn(`Model ${modelName} hit quota, trying next model...`);
         continue;
       }
-      // For other structural errors, we might still want to retry once with another model
       console.error(`Error with model ${modelName}:`, e);
     }
   }
@@ -217,20 +272,21 @@ export const searchTravelData = async (query: string, isFlight: boolean = false)
        CONTEXT: [Location details]
        ---`;
 
-  const models = ["gemini-2.0-flash", "gemini-1.5-flash"];
+  const models = ["gemini-3.7-flash", "gemini-3.1-flash-lite"];
   
   for (const modelName of models) {
     try {
-      const model = getGenAI().getGenerativeModel({
+      const aiClient = getAI();
+      const response = await aiClient.models.generateContent({
         model: modelName,
-        tools: [{ googleSearchRetrieval: {} }] as any // Standard SDK uses googleSearchRetrieval
+        contents: prompt,
+        config: {
+          tools: [{ googleSearch: {} }]
+        }
       });
-
-      const result = await model.generateContent(prompt);
       
       // Extract search grounding metadata
-      const response = result.response;
-      const candidates = (response as any).candidates;
+      const candidates = response.candidates;
       const sources: GroundingChunk[] = [];
       
       if (candidates && candidates.length > 0) {
@@ -250,7 +306,7 @@ export const searchTravelData = async (query: string, isFlight: boolean = false)
       }
 
       return {
-        text: response.text() || "No options found.",
+        text: response.text || "No options found.",
         sources
       };
     } catch (error: any) {

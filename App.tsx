@@ -138,7 +138,11 @@ const App: React.FC = () => {
       setItinerary(itineraryResult);
     } catch (error: any) {
       console.error("Failed to generate itinerary:", error);
-      alert(error.message || "An unexpected error occurred. Please try again.");
+      if (error?.message?.includes("Missing Gemini API Key")) {
+        setIsApiKeyModalOpen(true);
+      } else {
+        alert(error?.message || "An unexpected error occurred. Please try again.");
+      }
     } finally {
       setLoading(false);
     }

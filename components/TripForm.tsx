@@ -49,12 +49,10 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
     if (details.destination.trim().length >= 2 && step === 1) {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
       
-      // Reduced debounce for faster feel (150ms)
       searchTimeoutRef.current = setTimeout(async () => {
         setIsSearching(true);
         try {
           const results = await getDestinationSuggestions(details.destination);
-          // Verify we are still on the first step and input hasn't changed since request
           if (step === 1) {
             setSuggestions(results);
             setShowSuggestions(results.length > 0);
@@ -62,7 +60,7 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
         } finally {
           setIsSearching(false);
         }
-      }, 150);
+      }, 180);
     } else {
       setSuggestions([]);
       setShowSuggestions(false);
@@ -72,6 +70,15 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
   }, [details.destination, step]);
+
+  const popularDestinations = [
+    'Paris, France',
+    'Tokyo, Japan',
+    'Rome, Italy',
+    'Bali, Indonesia',
+    'New York, USA',
+    'London, UK'
+  ];
 
   const handleNext = () => {
     if (step === 1 && !details.destination.trim()) return;
@@ -91,7 +98,7 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (step === 1 && showSuggestions) {
+    if (step === 1 && showSuggestions && suggestions.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setActiveSuggestionIndex(prev => Math.min(prev + 1, suggestions.length - 1));
@@ -99,11 +106,10 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
         e.preventDefault();
         setActiveSuggestionIndex(prev => Math.max(prev - 1, 0));
       } else if (e.key === 'Enter') {
-        if (activeSuggestionIndex >= 0) {
-          e.preventDefault();
+        e.preventDefault();
+        if (activeSuggestionIndex >= 0 && activeSuggestionIndex < suggestions.length) {
           selectSuggestion(suggestions[activeSuggestionIndex]);
         } else {
-          e.preventDefault();
           handleNext();
         }
       } else if (e.key === 'Escape') {
@@ -133,8 +139,8 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
 
   return (
     <div className="max-w-3xl mx-auto w-full">
-      <div className="bg-white rounded-[3.5rem] shadow-[0_50px_100px_-20px_rgba(30,27,75,0.08)] overflow-hidden border border-gray-100 transition-all duration-700">
-        <div className="h-1.5 w-full bg-gray-50 overflow-hidden">
+      <div className="bg-white rounded-[3.5rem] shadow-[0_50px_100px_-20px_rgba(30,27,75,0.08)] border border-gray-100 transition-all duration-700 relative">
+        <div className="h-1.5 w-full bg-gray-50 rounded-t-[3.5rem] overflow-hidden">
           <div className="h-full bg-[#1E1B4B] transition-all duration-1000 ease-out" style={{ width: `${progress}%` }} />
         </div>
 
@@ -142,7 +148,7 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
           <form onSubmit={handleSubmit} className="space-y-12 min-h-[400px] flex flex-col">
             
             {step === 1 && (
-              <div className="animate-in fade-in slide-in-from-right-8 duration-700 flex-1 space-y-10 relative">
+              <div className="animate-in fade-in slide-in-from-right-8 duration-700 flex-1 space-y-10 relative z-30">
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="bg-indigo-50 p-2.5 rounded-2xl">
@@ -151,7 +157,7 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
                     <span className="text-xs font-black uppercase tracking-[0.3em] text-indigo-400">Step 01</span>
                   </div>
                   <h2 className="text-4xl md:text-5xl font-editorial italic text-[#1E1B4B]">Where are we heading?</h2>
-                  <p className="text-gray-400 text-lg max-w-md font-medium">Type a city, country, or an exact address.</p>
+                  <p className="text-gray-400 text-lg max-w-md font-medium">Type a city, country, or pick a destination.</p>
                 </div>
 
                 <div className="relative">
@@ -165,12 +171,16 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
                       value={details.destination}
                       autoComplete="off"
                       onChange={(e) => {
-                        lastSelectedRef.current = null; // Allow searching again if typing
+                        lastSelectedRef.current = null;
                         setDetails({ ...details, destination: e.target.value });
                       }}
                       onKeyDown={handleKeyDown}
-                      onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-                      onFocus={() => details.destination.length >= 2 && details.destination !== lastSelectedRef.current && setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 250)}
+                      onFocus={() => {
+                        if (details.destination.trim().length >= 2) {
+                          setShowSuggestions(true);
+                        }
+                      }}
                     />
                     {isSearching && (
                       <div className="absolute right-0 top-1/2 -translate-y-1/2 text-indigo-400">
@@ -180,11 +190,15 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
                   </div>
 
                   {showSuggestions && suggestions.length > 0 && (
-                    <div className="absolute top-full left-0 w-full mt-2 bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden z-[60] animate-in fade-in slide-in-from-top-4 duration-300">
+                    <div className="absolute top-full left-0 w-full mt-3 bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden z-[100] animate-in fade-in slide-in-from-top-4 duration-300">
                       {suggestions.map((suggestion, index) => (
                         <button
                           key={suggestion}
                           type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectSuggestion(suggestion);
+                          }}
                           onClick={() => selectSuggestion(suggestion)}
                           onMouseEnter={() => setActiveSuggestionIndex(index)}
                           className={`w-full text-left px-8 py-5 text-xl font-bold transition-colors flex items-center gap-4 ${
@@ -198,10 +212,28 @@ const TripForm: React.FC<TripFormProps> = ({ onSubmit, loading }) => {
                     </div>
                   )}
 
+                  {!details.destination && (
+                    <div className="pt-6">
+                      <p className="text-[11px] font-black uppercase tracking-widest text-gray-400 mb-3">Popular Journeys</p>
+                      <div className="flex flex-wrap gap-2">
+                        {popularDestinations.map(dest => (
+                          <button
+                            key={dest}
+                            type="button"
+                            onClick={() => selectSuggestion(dest)}
+                            className="px-4 py-2 bg-slate-50 hover:bg-indigo-50 text-[#1E1B4B] hover:text-indigo-600 text-xs font-bold rounded-xl border border-slate-100 transition-all active:scale-95"
+                          >
+                            {dest}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {!showSuggestions && details.destination && details.destination === lastSelectedRef.current && (
-                    <div className="absolute top-full left-0 mt-4 animate-in fade-in slide-in-from-top-2">
-                       <p className="text-xs font-bold text-indigo-400 uppercase tracking-widest flex items-center gap-2">
-                         <Sparkles className="w-3 h-3" /> Ready for {details.destination}?
+                    <div className="mt-4 animate-in fade-in slide-in-from-top-2">
+                       <p className="text-xs font-bold text-indigo-500 uppercase tracking-widest flex items-center gap-2">
+                         <Sparkles className="w-3.5 h-3.5" /> Ready to explore {details.destination}?
                        </p>
                     </div>
                   )}

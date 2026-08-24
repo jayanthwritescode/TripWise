@@ -162,7 +162,7 @@ const PremiumResultCard: React.FC<{
 const SearchWidget: React.FC<SearchWidgetProps> = ({ destination, startDate, onSelectFlight, selectedFlight, onSelectHotel, selectedHotel }) => {
   const [activeTab, setActiveTab] = useState<'flights' | 'hotels'>('flights');
   const [tripType, setTripType] = useState<'round' | 'one-way'>('round');
-  const [budgetTier, setBudgetTier] = useState<'Value' | 'Standard' | 'Premium' | 'Luxury'>('Standard');
+  const [budgetTier, setBudgetTier] = useState<'Value' | 'Standard' | 'Luxury'>('Standard');
   const [currency, setCurrency] = useState('INR');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<SearchResult | null>(null);
@@ -240,9 +240,17 @@ const SearchWidget: React.FC<SearchWidgetProps> = ({ destination, startDate, onS
     setLoading(true);
     setResults(null);
     try {
-      const query = activeTab === 'flights'
-        ? `${tripType} flights from ${originCity} to ${destination} for ${startDate}`
-        : `${budgetTier} hotels in ${destination} for ${startDate} showing prices in ${currency}`;
+      let query = '';
+      if (activeTab === 'flights') {
+        query = `${tripType} flights from ${originCity} to ${destination} for ${startDate}`;
+      } else {
+        const tierInstructions: Record<string, string> = {
+          Value: "budget-friendly, affordable hotels, high-rated hostels, or guesthouses under standard rates",
+          Standard: "comfortable 3-star and 4-star boutique hotels with excellent reviews",
+          Luxury: "5-star luxury hotels, 5-star iconic resorts, and world-class luxury accommodations"
+        };
+        query = `${tierInstructions[budgetTier]} in ${destination} for ${startDate} showing prices in ${currency}`;
+      }
       
       const data = await searchTravelData(query, activeTab === 'flights');
       setResults(data);
@@ -420,7 +428,6 @@ const SearchWidget: React.FC<SearchWidgetProps> = ({ destination, startDate, onS
                   <div className="flex bg-slate-50/80 p-2 rounded-[1.75rem] border border-slate-100 h-[84px] gap-1.5 shadow-inner">
                     <BudgetOption tier="Value" icon={<Wallet className="w-4 h-4" />} />
                     <BudgetOption tier="Standard" icon={<Coins className="w-4 h-4" />} />
-                    <BudgetOption tier="Premium" icon={<Sparkles className="w-4 h-4" />} />
                     <BudgetOption tier="Luxury" icon={<Gem className="w-4 h-4" />} />
                   </div>
                 </div>
