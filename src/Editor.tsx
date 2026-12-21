@@ -31,6 +31,7 @@ import {
   type Trip,
   type Stop,
 } from './trip'
+import { resolvePlace } from './local'
 import { downloadCalendar } from './export'
 import { Dialog } from './Dialog'
 import './editor.css'
@@ -244,6 +245,13 @@ export default function Editor({ trip: t, saved, onChange, onSave, onBack }: Pro
   const [message, notify] = useState('')
   const { request: r, days } = t
   const day = days[index]
+  const otherVisits = new Map<string, number>()
+  if (t.source === 'ai') {
+    days.forEach((d, i) => {
+      if (i !== index)
+        for (const stop of d.activities) otherVisits.set(stop.location.trim().toLowerCase(), i + 1)
+    })
+  }
   const slots = schedule(day.activities, r.pace)
   const flexible = day.activities.filter((a) => a.fixed === undefined)
   const range = totals(days, r.travelers)
@@ -399,6 +407,8 @@ export default function Editor({ trip: t, saved, onChange, onSave, onBack }: Pro
               </div>
             )}
             {slots.map(({ stop: a, start, conflict }) => {
+              const repeat = otherVisits.get(a.location.trim().toLowerCase())
+              const unverified = t.source === 'ai' && !a.booking && !resolvePlace(r.destination, a.location)
               const pos = flexible.findIndex((v) => v.id === a.id)
               return (
                 <article
@@ -440,6 +450,12 @@ export default function Editor({ trip: t, saved, onChange, onSave, onBack }: Pro
                       <MapPin size={14} />
                       {[...new Set([a.location, a.locality])].join(', ')}
                     </span>
+                    {repeat && (
+                      <p className="notice">Also on day {repeat}. Check whether you want to visit twice.</p>
+                    )}
+                    {unverified && (
+                      <small>Place missing from the local guide. Check its location before travelling.</small>
+                    )}
                     {a.description !== '—' && <p>{a.description}</p>}
                     {a.alternative && (
                       <p>

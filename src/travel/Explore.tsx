@@ -308,13 +308,13 @@ export default function Explore({ request, activities, dayIndex, onBook }: Props
   return (
     <aside className="tw-explore" aria-label="Travel tools">
       <DayRoute
-        key={request.destination + request.start + dayIndex}
+        key={'route:' + request.destination + request.start + dayIndex}
         request={request}
         activities={activities}
         dayIndex={dayIndex}
       />
       <Bookings
-        key={request.destination + request.start + request.travelers}
+        key={'bookings:' + request.destination + request.start + request.travelers}
         request={request}
         onBook={onBook}
       />

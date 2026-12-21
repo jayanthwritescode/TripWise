@@ -151,7 +151,7 @@ npm run build
 ```
 
 - Set `VITE_WEATHER=false` if your use does not meet the [noncommercial weather terms](https://open-meteo.com/en/terms). Weather and geocoding are optional. See [maps, weather and booking searches](TRAVEL_SERVICES.md).
-- Never put tokens, passwords, service account JSON or private keys in `VITE_*`. For authorized GitHub builds set the same three public **Variables** in **Settings → Secrets and variables → Actions → Variables**. GitHub does not read a Mac's local env files.
+- Never put tokens, passwords, service account JSON or private keys in `VITE_*`. For authorized GitHub builds set the same three public **Variables** in **Settings → Secrets and variables → Actions → Variables**. GitHub does not read a Mac's local env files. The manual release workflow uses VITE_WORKER_URL. Automatic PR builds use a separate VITE_PREVIEW_WORKER_URL variable and default to local guides because each new preview domain needs explicit Worker approval. To test an AI-enabled preview independently, use the CLI channel below with VITE_WORKER_URL exported.
 - To test a real Worker on the local Vite origin, include `http://localhost:3000` in the explicit Worker allowlist using the command in section 7 and run `npm run dev` in this shell. Restore the production-only allowlist after testing.
 - Optional [Turnstile](https://developers.cloudflare.com/turnstile/get-started/) can limit abuse. Create a free managed widget only with approval. Add exact hostname entries for the preview and intended live domains. Set `VITE_TURNSTILE_SITE_KEY` to the public site key and rebuild. In `workers/tripwise-ai` run `npx wrangler secret put TURNSTILE_SECRET --env=""` and paste the secret only at the prompt. This publishes a Worker version. It verifies the token, hostname and action `itinerary`. Use a fresh widget token for any later live smoke check. The frontend site key alone does not enforce protection.
 
@@ -183,7 +183,7 @@ Verify sample and manual planning first. Then, if enabled and within quota, subm
 
 Merging this branch will replace the previous push-to-main deployment trigger with a manually confirmed workflow. Review and merge separately only after approval. Keep the tested Worker and production domains configured. Remove temporary origins by deploying the regular Worker configuration again, keeping any custom limits. Confirm the current Hosting release is available for rollback.
 
-Prefer promoting the exact reviewed preview. This command **replaces live Hosting content and configuration**. For a GitHub-created preview use its actual channel ID from the channel list in place of `tripwise-review`.
+Before promoting, verify the chosen preview is connected to the correct Worker. An automatic local-only PR build would disable live AI if promoted. Prefer promoting the exact reviewed preview. This command **replaces live Hosting content and configuration**. For a GitHub-created preview use its actual channel ID from the channel list in place of `tripwise-review`.
 
 ```bash
 firebase hosting:clone tripwise-travel-ai:tripwise-review tripwise-travel-ai:live --project tripwise-travel-ai

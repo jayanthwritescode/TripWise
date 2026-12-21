@@ -135,3 +135,24 @@ test('choose dates, travellers and interests, then personalise a local route wit
   await expect(page.locator('.days button').last()).toHaveAttribute('aria-pressed', 'true')
   expect(requests).toBe(0)
 })
+
+test('one matching route per day and repeat locations flagged for review', async ({ page }) => {
+  const result = sample('Jaipur')
+  const repeated = result.days[0].activities[0].location
+  result.days[2].activities[2].location = repeated.toUpperCase()
+  await page.route(api, (route) => route.fulfill({ json: { source: 'ai', plan: result } }))
+  await plan(page)
+  await page.getByText('Generate AI itinerary').click()
+  await page.getByText('Flights & stays').click()
+  await page.getByPlaceholder('City or airport').fill('Mumbai')
+  for (const day of [2, 3, 1]) {
+    await page.getByRole('button', { name: new RegExp('^Day ' + day + ' ') }).click()
+    await expect(page.getByRole('heading', { name: /Day \d+ route/ })).toHaveText(['Day ' + day + ' route'])
+    await expect(page.getByPlaceholder('City or airport')).toHaveValue('Mumbai')
+  }
+  await expect(page.getByText(/Also on day 3/)).toBeVisible()
+  await page.locator('.stop').first().getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Location', { exact: true }).fill('Different venue')
+  await page.getByText('Apply changes').click()
+  await expect(page.getByText(/Also on day 3/)).toHaveCount(0)
+})
