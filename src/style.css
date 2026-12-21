@@ -287,7 +287,7 @@ nav {
   padding-left: 14px;
   min-width: 0;
 }
-.search :is(label, button) > svg:first-child {
+.search :is(label, button:not(.primary)) > svg:first-child {
   color: var(--accent);
   width: 23px;
 }
@@ -757,7 +757,7 @@ header.landing + .notice {
   .search small {
     font-size: 13px;
   }
-  .search :is(button, label) > svg:first-child {
+  .search :is(button:not(.primary), label) > svg:first-child {
     width: 19px;
   }
   .search button > svg:last-child:not(:only-child) {
