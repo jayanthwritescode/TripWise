@@ -1,27 +1,48 @@
 {
   "name": "tripwise",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
   "scripts": {
+    "setup": "npm ci && npm ci --prefix workers/tripwise-ai",
     "dev": "vite",
-    "build": "vite build",
+    "fixture": "vite --mode fixture",
+    "worker": "npm --prefix workers/tripwise-ai run dev",
+    "worker:deploy": "npm --prefix workers/tripwise-ai run deploy",
+    "smoke": "npm --prefix workers/tripwise-ai run smoke",
+    "build": "vite build && node scripts/precache.mjs",
     "preview": "vite preview",
-    "lint": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && npm --prefix workers/tripwise-ai run typecheck",
+    "lint": "npm run typecheck",
+    "test": "vitest run tests && npm --prefix workers/tripwise-ai test",
+    "e2e": "npm run build:qa && playwright test",
+    "benchmark": "npm run build:qa && playwright test benchmark --workers=1 && npm --prefix workers/tripwise-ai run estimate",
+    "hosting:preview": "npm run build && firebase hosting:channel:deploy tripwise-review --expires 7d --no-authorized-domains --project tripwise-travel-ai",
+    "hosting:release": "npm run build && firebase deploy --only hosting --project tripwise-travel-ai",
+    "build:qa": "VITE_WORKER_URL=https://test.invalid VITE_TURNSTILE_SITE_KEY= VITE_WEATHER=true vite build --outDir .qa && node scripts/precache.mjs .qa"
   },
   "dependencies": {
-    "@google/genai": "^2.18.0",
-    "@google/generative-ai": "^0.24.1",
+    "@fontsource-variable/playfair-display": "^5.2.5",
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.5",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.562.0",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "zod": "^4.3.0"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
+    "@playwright/test": "^1.58.0",
+    "@types/leaflet": "^1.9.20",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^4.0.0"
   }
 }

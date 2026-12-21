@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tripwise-ai",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": { "binding": "AI" },
+  "ratelimits": [
+    { "name": "ITINERARY_LIMIT", "namespace_id": "81731", "simple": { "limit": 6, "period": 60 } }
+  ],
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Quota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
+  "vars": {
+    "MODE": "ai",
+    "ENABLED": "true",
+    "ALLOWED_ORIGINS": "https://tripwise-travel-ai.web.app,https://tripwise-travel-ai.firebaseapp.com",
+    "MODEL": "@cf/openai/gpt-oss-20b",
+    "OUTPUT_MODE": "schema",
+    "IP_DAILY": "3",
+    "SESSION_DAILY": "3",
+    "GLOBAL_DAILY": "40",
+    "MAX_DAYS": "10",
+    "MAX_PROMPT_CHARS": "4500",
+    "MAX_OUTPUT_TOKENS": "5400",
+    "MAX_GENERATIONS": "1",
+    "MAX_REPAIRS": "1"
+  },
+  "env": {
+    "fixture": {
+      // Intentionally no AI binding. No credentials or remote model calls.
+      "ratelimits": [
+        { "name": "ITINERARY_LIMIT", "namespace_id": "81732", "simple": { "limit": 60, "period": 60 } }
+      ],
+      "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Quota" }] },
+      "vars": {
+        "MODE": "fixture",
+        "ENABLED": "true",
+        "ALLOWED_ORIGINS": "http://localhost:3000,http://127.0.0.1:3000",
+        "MODEL": "fixture",
+        "OUTPUT_MODE": "schema",
+        "IP_DAILY": "300",
+        "SESSION_DAILY": "300",
+        "GLOBAL_DAILY": "500",
+        "MAX_DAYS": "10",
+        "MAX_PROMPT_CHARS": "4500",
+        "MAX_OUTPUT_TOKENS": "5400",
+        "MAX_GENERATIONS": "1",
+        "MAX_REPAIRS": "1"
+      }
+    }
+  }
+}
