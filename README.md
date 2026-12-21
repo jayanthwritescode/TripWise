@@ -1,62 +1,41 @@
 # TripWise
 
-A thoughtful AI-powered travel architecture tool, designed to curate bespoke itineraries that move at your rhythm. TripWise seamlessly combines Firebase's infrastructure and the Gemini Developer API to provide a comprehensive, interactive travel planning experience.
+Plan a trip by dates, interests, pace and daily budget. Edit each day around bookings, estimate activity costs and export a calendar or print to PDF. Visitors can use TripWise without an account or API key.
 
-## Features
+[Revival guide for macOS](docs/REVIVAL_GUIDE.md) · [Worker setup](docs/WORKER.md) · [Destination sources](docs/DESTINATIONS.md) · [Travel services](docs/TRAVEL_SERVICES.md) · [Performance](docs/PERFORMANCE.md)
 
-- **Intelligent Itinerary Generation:** Leverage Gemini to automatically generate day-by-day travel plans customized to your destination, timeline, and objective.
-- **Flight & Hotel Grounding:** Contextually aware location extraction for finding the best accommodation and routing.
-- **Persistent Personal Archive:** Store your past and upcoming journeys using local storage, instantly accessible across your sessions without the need for sign-ups.
-- **Elegant UI:** Built on to of React and TailwindCSS with a strong focus on fluid animations, micro-interactions, and premium aesthetics.
-- **Bring Your Own Key (BYOK) Model:** Operates out of the box using your own Gemini Developer API Key, ensuring you maintain complete control of your generative resources.
+## Run locally
 
-## Demo
-
-Watch the demonstration of how TripWise creates perfect journeys in seconds:
-
-https://github.com/user-attachments/assets/fca01665-5b47-4023-ac34-0efdcbf1f5ff
-
-## Tech Stack
-
-- **Core:** React 19 (via Vite), TypeScript
-- **Styling:** TailwindCSS, Lucide-React
-- **Cloud Infrastructure:** Firebase (App Initialization)
-- **AI Backend:** `@firebase/ai` configured securely with `GoogleAIBackend` connecting straight to the Gemini Developer API
-
-## Getting Started
-
-### Prerequisites
-
-You will need Node.js and npm installed on your local machine.
-
-1. **Get an API Key:** Navigate to [Google AI Studio](https://aistudio.google.com/app/apikey) and generate a new key.
-
-### Installation
-
-1. Install the dependencies:
-   ```bash
-   npm install
-   ```
-
-2. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-3. Open the application in your browser and click "API Settings" or "Begin Curation". You'll be prompted to input your specific Gemini API key. This key is stored purely locally in your browser's persistent storage.
-
-## Design Philosophy
-
-The interface avoids generic palettes, leaning into deep indigos, sleek glassmorphism layers, and bespoke typography (Playfair Display and Plus Jakarta Sans). Interactive elements employ subtle hover states and micro-animations to create an application that feels alive and premium.
-
-## Deployment
-
-TripWise is configured seamlessly with Firebase Hosting. To deploy your own instance:
+Use Node 24 LTS and npm in the repository root.
 
 ```bash
-npm run build
-firebase deploy --only hosting
+npm run setup
+npm run fixture
 ```
 
+Open [localhost:3000](http://localhost:3000). Try **Explore sample trips** or enter Jaipur. Choose **Plan my trip**, set your interests and select **Create local itinerary**. For other destinations, start manually. Save changes before leaving. Local mode keeps free-text preferences as notes.
+
+## How it works
+
+- **Frontend** — React, TypeScript and Vite, deployed as static assets to Firebase Hosting. Local SVG artwork and bundled fonts. In production the service worker caches only the app shell and local assets. The browser archive stays on this device and origin.
+- **Live generation** — the owner deploys the separate [Cloudflare Worker](workers/tripwise-ai) on Workers Free and supplies its public URL at build time. One bounded Workers AI request per generation. Strict schemas, rate limits, durable daily counters, duplicate suppression and optional Turnstile. No automatic model fallback. Only the explicit smoke command or a user action can initiate live inference.
+- **Offline** — ten editable samples, 149 curated activities and a deterministic planner. Flexible activities respect order, pace and reserved time slots. Costs are indicative in INR per person. Check place details, transfers and prices before travelling.
+- **Travel tools** — optional maps, directions, forecasts and external booking searches. Use the weather feature only when eligible under the provider's noncommercial terms.
+- **Compatibility** — the old Gemini key flow has been removed. See the [separate development review](docs/GEMINI.md).
+
+## Checks
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm run e2e
+npm run benchmark
+npm --prefix workers/tripwise-ai run check
+```
+
+The browser checks use an installed Google Chrome and an isolated test build with intercepted requests. The Worker check is a dry run. The [release procedure](docs/REVIVAL_GUIDE.md) covers previews, explicit production approval and rollback.
+
 ## License
-MIT
+
+MIT. Bundled third-party license notices ship at `/licenses.txt`.

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 340">
+<defs>
+<linearGradient id="s" x2="0" y2="1"><stop stop-color="#e0c2ee"/><stop offset=".58" stop-color="#ffcec6"/></linearGradient>
+<g id="roof"><path d="M-38 0H38V44H-38Z" fill="#cd4958"/><path d="M-22 12H22V32H-22Z" fill="#843052"/><path d="M-12 15V31M0 15V31M12 15V31" stroke="#ffbe7a" stroke-width="6"/><path d="M-83 0Q-45 6 0-29Q45 6 83 0L57 16H-57Z" fill="#282548"/><path d="M-83 0Q-45 6 0-29Q45 6 83 0M-56 36H56" stroke="#fd9966" fill="none" stroke-width="3"/></g>
+<g id="b"><circle r="35"/><circle cx="47" cy="20" r="24"/><circle cx="23" cy="-15" r="26"/><circle cx="-25" cy="9" r="32"/><circle cx="-50" cy="-10" r="20"/></g>
+</defs>
+<path fill="url(#s)" d="M0 0H500V340H0Z"/><circle cx="206" cy="116" r="53" fill="#fff5d8"/>
+<path d="M0 192L146 127L255 192L400 148L500 168V340H0Z" fill="#b780ae"/><path d="M0 166L130 212L228 179L429 234L500 171V340H0Z" fill="#855887"/>
+<g transform="translate(310 81)"><path d="M0-57V-6" stroke="#322649" stroke-width="5"/><use href="#roof" transform="scale(.72)"/><use href="#roof" transform="translate(0 32) scale(.83)"/><use href="#roof" transform="translate(0 69) scale(.92)"/><use href="#roof" y="110"/><use href="#roof" transform="translate(0 156) scale(1.1)"/></g>
+<path d="M0 214L100 204L155 250L500 212V340H0Z" fill="#4b3966"/>
+<path d="M-50 150Q71 47 210 37M28 102L93 10M500 304Q446 157 504 112" fill="none" stroke="#442347" stroke-width="17"/>
+<g fill="#ed7299"><use href="#b" x="34" y="26"/><use href="#b" x="146" y="16"/><use href="#b" x="476" y="171"/><use href="#b" x="20" y="109"/><use href="#b" x="151" y="236"/></g>
+<g fill="#ffadbf"><use href="#b" x="91" y="22"/><use href="#b" x="10" y="72"/><use href="#b" x="481" y="141"/><use href="#b" x="436" y="218"/><use href="#b" x="70" y="218"/><use href="#b" transform="translate(185 41) scale(.72)"/></g>
+</svg>
